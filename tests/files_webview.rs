@@ -1,3 +1,5 @@
+#![cfg(windows)]
+
 //! Exercise the same download, interception and print code as the desktop.
 //! The only sites, cookies and profile belong to this hidden test.
 #[path = "../desktop/files/session.rs"]

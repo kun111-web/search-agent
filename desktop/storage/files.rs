@@ -1,8 +1,8 @@
 use super::Result;
 use serde_json::Value;
 use std::{
-    fs::{self, File},
-    io::{self, Write},
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
     path::Path,
 };
 use tempfile::NamedTempFile;
@@ -36,13 +36,34 @@ pub(super) fn check_metadata(m: &fs::Metadata) -> Result<()> {
     };
     #[cfg(not(windows))]
     let link = m.is_symlink();
+    #[cfg(target_os = "macos")]
+    if !link {
+        use std::os::unix::fs::MetadataExt;
+        if !m.is_dir() && (!m.is_file() || m.nlink() != 1) {
+            return Err("数据文件必须是普通文件，不能使用硬链接或特殊文件".into());
+        }
+    }
     if link {
         return Err("数据或备份路径包含链接或重解析点，已停止访问，请改用普通目录".into());
     }
     Ok(())
 }
 
+// macOS temp_dir() and native file panels can use Apple's /var and /tmp
+// aliases. Expand only those two fixed prefixes, never user-created links.
+#[cfg(target_os = "macos")]
+fn native(path: &Path) -> std::path::PathBuf {
+    for alias in ["/var", "/tmp"] {
+        if let Ok(suffix) = path.strip_prefix(alias) {
+            return Path::new("/private").join(&alias[1..]).join(suffix);
+        }
+    }
+    path.to_owned()
+}
+
 pub(super) fn safe(path: &Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    let path = &native(path);
     if path
         .components()
         .any(|p| matches!(p, std::path::Component::ParentDir))
@@ -71,15 +92,43 @@ pub(super) fn make_dir(path: &Path) -> Result<()> {
     if path.is_dir() {
         return Ok(());
     }
-    fs::create_dir_all(path).map_err(error)?;
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.recursive(true).create(path).map_err(error)?;
     safe(path)
+}
+
+pub(super) fn open(path: &Path, options: &mut OpenOptions) -> Result<File> {
+    safe(path)?;
+    #[cfg(target_os = "macos")]
+    let path = {
+        use std::os::unix::fs::OpenOptionsExt;
+        options
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK);
+        native(path)
+    };
+    let file = options.open(path).map_err(error)?;
+    #[cfg(target_os = "macos")]
+    check_metadata(&file.metadata().map_err(error)?)?;
+    Ok(file)
+}
+
+pub(super) fn read(path: &Path) -> Result<File> {
+    open(path, OpenOptions::new().read(true))
 }
 
 pub(super) fn get(path: &Path) -> Result<Option<Vec<u8>>> {
     if !exists(path)? {
         return Ok(None);
     }
-    fs::read(path).map(Some).map_err(error)
+    let mut bytes = Vec::new();
+    read(path)?.read_to_end(&mut bytes).map_err(error)?;
+    Ok(Some(bytes))
 }
 
 pub(super) fn read_json(path: &Path) -> Result<Value> {
@@ -109,7 +158,11 @@ pub(super) fn atomic_in(
     let mut temp = NamedTempFile::new_in(stage.unwrap_or(parent)).map_err(error)?;
     write(temp.as_file_mut())?;
     temp.as_file().sync_all().map_err(error)?;
+    #[cfg(target_os = "macos")]
+    safe(path)?;
     temp.persist(path).map_err(|e| error(e.error))?;
+    #[cfg(target_os = "macos")]
+    sync_directory(parent)?;
     Ok(())
 }
 
@@ -122,9 +175,26 @@ pub(super) fn write_json(path: &Path, value: &Value) -> Result<()> {
     write_bytes(path, &bytes)
 }
 
+#[cfg(target_os = "macos")]
+pub(super) fn sync_directory(dir: &Path) -> Result<()> {
+    use std::os::fd::AsRawFd;
+    let file = read(dir)?;
+    // SAFETY: file owns the descriptor for the entire syscall. Some external
+    // filesystems support syncing file data but do not implement directory sync.
+    if unsafe { libc::fsync(file.as_raw_fd()) } != 0 {
+        let err = io::Error::last_os_error();
+        if !matches!(err.raw_os_error(), Some(libc::EINVAL | libc::ENOTSUP)) {
+            return Err(error(err));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn remove(path: &Path) -> Result<()> {
     if exists(path)? {
         fs::remove_file(path).map_err(error)?;
+        #[cfg(target_os = "macos")]
+        sync_directory(path.parent().ok_or("缺少上级目录")?)?;
     }
     Ok(())
 }

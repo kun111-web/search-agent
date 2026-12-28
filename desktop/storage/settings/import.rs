@@ -2,7 +2,7 @@ use super::{
     KEYS, Result, SETTINGS, Store, decrypt, encrypt, files, load, normalize, site_url, text,
 };
 use serde_json::{Value, json};
-use std::{fs::File, io::Read, path::Path};
+use std::{io::Read, path::Path};
 use zeroize::Zeroizing;
 
 // Only the fixed, single-quoted here-string in bundle/import-config.ps1.template
@@ -14,8 +14,9 @@ fn read_config(path: &Path) -> Result {
         return Err("未找到旧版配置，请选择 agent-settings.json 或 import-config.ps1。".into());
     }
     let mut data = Zeroizing::new(String::new());
-    File::open(path)
-        .and_then(|f| f.take(LIMIT + 1).read_to_string(&mut data))
+    files::read(path)?
+        .take(LIMIT + 1)
+        .read_to_string(&mut data)
         .map_err(|_| "无法读取配置，请检查文件权限和 UTF-8 编码。")?;
     if data.len() as u64 > LIMIT {
         return Err("配置文件不能超过 1 MB。".into());
@@ -41,6 +42,8 @@ fn read_config(path: &Path) -> Result {
         }
         _ => return Err("请选择 JSON 配置或旧版 PS1 导入脚本。".into()),
     };
+    #[cfg(target_os = "macos")]
+    super::plain_keys(body.as_bytes())?;
     files::parse(body.as_bytes())
         .filter(Value::is_object)
         .ok_or_else(|| "配置 JSON 格式无效，未更改设置。".into())
@@ -56,6 +59,7 @@ impl Store {
         let mut patch = json!({});
         let mut preview = Vec::new();
         let mut missing = Vec::new();
+        let mut unreadable = Vec::new();
         for ((key, address, _), (role, model, format)) in KEYS.into_iter().zip([
             ("主模型", "model", "apiFormat"),
             ("备用模型", "fallbackModel", "fallbackApiFormat"),
@@ -85,9 +89,15 @@ impl Store {
                 "responses" => "responses",
                 _ => return Err(format!("{role}接口格式无效。")),
             };
-            let plain = Zeroizing::new(decrypt(&source[key]).unwrap_or_default());
+            let raw = text(&source[key]);
+            let plain = Zeroizing::new(if raw.starts_with("enc:") {
+                decrypt(&source[key], key, base).unwrap_or_default()
+            } else {
+                raw.to_owned()
+            });
             let state = if plain.is_empty() {
                 missing.push(role);
+                unreadable.push(key);
                 "缺少密钥或当前账户无法读取，请补填"
             } else {
                 "含密钥"
@@ -99,7 +109,12 @@ impl Store {
             patch[address] = json!(base);
             patch[model] = json!(name);
             patch[format] = json!(protocol);
-            patch[key] = json!(encrypt(&plain)?);
+            // Keep foreign DPAPI data intact without treating it as a usable token.
+            patch[key] = if plain.is_empty() && text(&source[key]).starts_with("enc:") {
+                source[key].clone()
+            } else {
+                json!(encrypt(&plain, key, base)?)
+            };
         }
         if preview.is_empty() {
             return Err("文件中没有可导入的 API 配置。".into());
@@ -114,13 +129,20 @@ impl Store {
                 if bad {
                     return Err("当前设置文件损坏，已停止导入，请先检查原文件。".into());
                 }
-                for (key, _, _) in KEYS {
+                for (key, address, _) in KEYS {
+                    if !current[key].is_string() && !current[key].is_null() {
+                        return Err("当前设置中的密钥格式无效，请修复后再导入".into());
+                    }
                     let old = text(&current[key]);
-                    if patch[key] == "" && !old.is_empty() {
+                    if unreadable.contains(&key) && !old.is_empty() {
                         return Err("导入的密钥为空或无法读取，已保留当前设置。请手动补填或先明确清除对应密钥。".into());
                     }
+                    if patch.get(key).is_some() && !unreadable.contains(&key)
+                        && decrypt(&patch[key], key, text(&patch[address])).map(Zeroizing::new).is_none() {
+                        return Err("无法访问待导入的密钥，原设置已保留。请检查权限后重试".into());
+                    }
                     if patch.get(key).is_none() && !old.is_empty() && !old.starts_with("enc:") {
-                        current[key] = json!(encrypt(old)?);
+                        current[key] = json!(encrypt(old, key, text(&current[address]))?);
                     }
                 }
                 for (field, value) in patch.as_object().ok_or("配置格式异常")? {

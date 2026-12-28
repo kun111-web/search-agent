@@ -1,16 +1,20 @@
 use super::{Result, Store, files};
+#[cfg(not(target_os = "macos"))]
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::path::Path;
 use zeroize::Zeroizing;
 
 mod import;
+#[cfg(target_os = "macos")]
+mod keychain;
 
 const SETTINGS: &str = "agent-settings.json";
 const KEYS: [(&str, &str, &str); 2] = [
     ("apiKey", "baseUrl", "clearApiKey"),
     ("fallbackApiKey", "fallbackBaseUrl", "clearFallbackApiKey"),
 ];
+#[cfg(not(target_os = "macos"))]
 const PREFIX: &str = "enc:dpapi:";
 
 #[cfg(windows)]
@@ -62,41 +66,60 @@ fn dpapi(bytes: &[u8], protect: bool) -> Option<Vec<u8>> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn dpapi(_: &[u8], _: bool) -> Option<Vec<u8>> {
     None
 }
 
-fn decrypt(value: &Value) -> Option<String> {
+fn decrypt(value: &Value, field: &str, base: &str) -> Option<String> {
     if value.is_null() {
         return Some(String::new());
     }
     let raw = value.as_str()?.trim();
     if !raw.starts_with("enc:") {
+        #[cfg(target_os = "macos")]
+        if !raw.is_empty() {
+            return None;
+        }
         return Some(raw.to_owned());
     }
-    let encoded = raw
-        .strip_prefix(PREFIX)
-        .or_else(|| raw.strip_prefix("enc:v1:"))?;
-    let bytes = STANDARD.decode(encoded).ok()?;
-    // 仅支持独立 DPAPI blob。Chromium v10/v11/v20 等封装保留原值，不访问浏览器密钥。
-    if bytes.starts_with(b"v") {
-        return None;
-    }
-    let plain = Zeroizing::new(dpapi(&bytes, false)?);
+    #[cfg(target_os = "macos")]
+    let plain = keychain::open(raw, field, base)?;
+    #[cfg(not(target_os = "macos"))]
+    let plain = {
+        let _ = (field, base);
+        let encoded = raw
+            .strip_prefix(PREFIX)
+            .or_else(|| raw.strip_prefix("enc:v1:"))?;
+        let bytes = STANDARD.decode(encoded).ok()?;
+        // 仅支持独立 DPAPI blob。Chromium v10/v11/v20 等封装保留原值，不访问浏览器密钥。
+        if bytes.starts_with(b"v") {
+            return None;
+        }
+        Zeroizing::new(dpapi(&bytes, false)?)
+    };
     let key = std::str::from_utf8(&plain).ok()?.trim();
     (!key.is_empty()).then(|| key.to_owned())
 }
 
-fn encrypt(raw: &str) -> Result<String> {
+fn encrypt(raw: &str, field: &str, base: &str) -> Result<String> {
     if raw.is_empty() {
         return Ok(String::new());
     }
     if raw.starts_with("enc:") {
         return Err("请输入密钥原文，不能直接填写加密数据".into());
     }
-    let data = dpapi(raw.as_bytes(), true).ok_or("Windows 当前账户加密失败，原配置已保留")?;
-    Ok(format!("{PREFIX}{}", STANDARD.encode(data)))
+    #[cfg(target_os = "macos")]
+    {
+        keychain::seal(raw.as_bytes(), field, base)
+            .ok_or_else(|| "无法使用 macOS 钥匙串加密，请检查权限和解锁状态。原配置已保留".into())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (field, base);
+        let data = dpapi(raw.as_bytes(), true).ok_or("Windows 当前账户加密失败，原配置已保留")?;
+        Ok(format!("{PREFIX}{}", STANDARD.encode(data)))
+    }
 }
 
 fn text(v: &Value) -> &str {
@@ -170,18 +193,18 @@ fn normalize(raw: &Value, public: bool) -> Value {
         size.round().clamp(1., 32.) as u8
     });
     let mut warnings = vec![];
-    for (k, _, _) in KEYS {
+    for (k, address, _) in KEYS {
         let name = if k == "apiKey" {
             "主模型"
         } else {
             "备用模型"
         };
-        let value = decrypt(&raw[k]).unwrap_or_else(|| {
+        let value = Zeroizing::new(decrypt(&raw[k], k, text(&raw[address])).unwrap_or_else(|| {
             warnings.push(format!(
                 "{name}密钥无法由当前账户直接读取，已保留原密文，请重新填写"
             ));
             String::new()
-        });
+        }));
         settings[if k == "apiKey" {
             "hasKey"
         } else {
@@ -190,11 +213,75 @@ fn normalize(raw: &Value, public: bool) -> Value {
         settings[k] = if public {
             json!("")
         } else {
-            Value::String(value)
+            Value::String(value.to_string())
         };
     }
     settings["keyWarning"] = json!(warnings.join("。"));
     settings
+}
+
+#[cfg(target_os = "macos")]
+fn plain_keys(bytes: &[u8]) -> Result<bool> {
+    // A Value would collapse duplicate properties. Reject ambiguous credentials
+    // instead of copying a hidden plaintext value into a backup or .corrupt file.
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Fields {
+        api_key: Option<String>,
+        fallback_api_key: Option<String>,
+    }
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    match serde_json::from_slice::<Fields>(bytes) {
+        Ok(keys) => Ok([keys.api_key, keys.fallback_api_key]
+            .into_iter()
+            .flatten()
+            .any(|v| !v.trim().is_empty() && !v.trim().starts_with("enc:"))),
+        Err(_)
+            if std::str::from_utf8(bytes)
+                .is_ok_and(|s| !s.contains('\\') && !s.to_ascii_lowercase().contains("key")) =>
+        {
+            Ok(false)
+        }
+        Err(_) => Err(
+            "设置损坏或密钥字段重复，可能包含明文密钥。已保留原件并停止复制，请先修复或移走该文件"
+                .into(),
+        ),
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn check_copy(bytes: &[u8]) -> Result<()> {
+    if plain_keys(bytes)? {
+        return Err("检测到未保护的旧密钥，已停止复制。请通过设置页确认导入，再创建新备份".into());
+    }
+    Ok(())
+}
+
+// Upgrade only the explicitly selected, writable profile. Never alter a chosen
+// import file or an immutable snapshot. All credentials must seal successfully
+// before the first byte is written.
+#[cfg(target_os = "macos")]
+pub(super) fn protect_profile(root: &Path) -> Result<()> {
+    let path = root.join(SETTINGS);
+    let Some(bytes) = files::get(&path)?.map(Zeroizing::new) else {
+        return Ok(());
+    };
+    if !plain_keys(&bytes)? {
+        return Ok(());
+    }
+    let mut obj = files::parse(&bytes)
+        .filter(Value::is_object)
+        .ok_or("设置文件损坏，已保留原件")?;
+    for (key, addr, _) in KEYS {
+        let raw = text(&obj[key]);
+        if !raw.is_empty() && !raw.starts_with("enc:") {
+            obj[key] = json!(encrypt(raw, key, text(&obj[addr]))?);
+        }
+    }
+    if files::get(&path)?.map(Zeroizing::new).as_deref() != Some(&*bytes) {
+        return Err("保护旧密钥时设置发生变化，请核对原文件后重试".into());
+    }
+    files::write_json(&path, &obj)
 }
 
 // 首次发现损坏时保留原字节。后续不同的损坏文件先额外留存，再允许用户保存新值。
@@ -203,9 +290,17 @@ fn load(root: &Path, name: &str, retain: bool) -> Result<(Value, bool)> {
         return Ok((json!({}), false));
     };
     if let Some(obj) = files::parse(&bytes).filter(Value::is_object) {
+        #[cfg(target_os = "macos")]
+        if name == SETTINGS {
+            plain_keys(&bytes)?;
+        }
         return Ok((obj, false));
     }
     if retain {
+        #[cfg(target_os = "macos")]
+        if name == SETTINGS {
+            check_copy(&bytes)?;
+        }
         let mut dest = root.join(format!("{name}.corrupt"));
         if let Some(existing) = files::get(&dest)?
             && existing != bytes
@@ -273,13 +368,30 @@ fn panel(raw: &Value) -> Value {
             .clamp(min, 4000.) as u32
     };
     let scale = number(&raw["fontScale"], 1.);
-    json!({"width":dim("width",220.,300.),"height":dim("height",150.,260.),
-        "fontScale":((if scale==0.{1.}else{scale}).clamp(0.85,2.)*100.).round()/100.})
+    let panel = json!({"width":dim("width",220.,300.),"height":dim("height",150.,260.),
+        "fontScale":((if scale==0.{1.}else{scale}).clamp(0.85,2.)*100.).round()/100.});
+    #[cfg(target_os = "macos")]
+    let panel = {
+        let mut panel = panel;
+        let valid = |k: &str| {
+            raw[k]
+                .as_f64()
+                .filter(|v| v.is_finite() && v.abs() <= 1_000_000.)
+        };
+        if let (Some(x), Some(y)) = (valid("x"), valid("y")) {
+            panel["x"] = json!(x);
+            panel["y"] = json!(y);
+        }
+        panel
+    };
+    panel
 }
 
 impl Store {
     fn config(&self, public: bool) -> Result {
         self.run(|_| {
+            #[cfg(target_os = "macos")]
+            protect_profile(&self.root)?;
             let (obj, bad) = load(&self.root, SETTINGS, true)?;
             let mut settings = normalize(&obj, public);
             if bad {
@@ -321,16 +433,23 @@ impl Store {
             }
             for (k, address, clear) in KEYS {
                 let fresh = text(&partial[k]);
+                if !old[k].is_null()
+                    && !old[k].is_string()
+                    && fresh.is_empty()
+                    && partial[clear] != true
+                {
+                    return Err("旧密钥格式错误，请重新填写或明确清除对应密钥".into());
+                }
                 if partial[clear] == true {
                     next[k] = json!("");
                 } else if !fresh.is_empty() {
-                    next[k] = json!(encrypt(fresh)?);
+                    next[k] = json!(encrypt(fresh, k, text(&next[address]))?);
                 } else if !text(&old[k]).is_empty() {
                     if text(&old[address]) != text(&next[address]) {
                         return Err("更换模型接口地址请重新输入对应密钥，或先明确清除旧密钥".into());
                     }
                     if !text(&old[k]).starts_with("enc:") {
-                        next[k] = json!(encrypt(text(&old[k]))?);
+                        next[k] = json!(encrypt(text(&old[k]), k, text(&old[address]))?);
                     }
                 }
             }

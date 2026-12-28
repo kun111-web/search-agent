@@ -1,5 +1,5 @@
 use search_agent::storage::Store;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::fs;
 use tempfile::TempDir;
 
@@ -9,7 +9,7 @@ fn case() -> (TempDir, Store) {
     (dir, store)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, all(target_os = "macos", feature = "macos-qa")))]
 #[test]
 fn template_confirmation_uses_one_snapshot_and_never_returns_keys() {
     let (dir, store) = case();
@@ -37,9 +37,17 @@ fn template_confirmation_uses_one_snapshot_and_never_returns_keys() {
     assert!(public["batchSize"] == 4 && public["defaultSites"] == json!([]));
     let raw = fs::read_to_string(&target).unwrap();
     assert!(!raw.contains(secret));
-    let saved: Value = serde_json::from_str(&raw).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&raw).unwrap();
     for field in ["apiKey", "fallbackApiKey"] {
+        #[cfg(windows)]
         assert!(saved[field].as_str().unwrap().starts_with("enc:dpapi:"));
+        #[cfg(target_os = "macos")]
+        assert!(
+            saved[field]
+                .as_str()
+                .unwrap()
+                .starts_with("enc:keychain:v1:")
+        );
     }
     let (_other_dir, other) = case();
     let (_, import) = Store::prepare_api_import(&target).unwrap();
@@ -71,6 +79,8 @@ fn missing_or_unreadable_key_warns_without_reusing_previous_credentials() {
     );
     assert!(store.settings().unwrap()["apiKey"] == "");
     let target = store.root().join("agent-settings.json");
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+    assert!(saved["apiKey"] == source["apiKey"]);
     let original =
         json!({"baseUrl":"https://old.invalid","model":"old","apiKey":"enc:v1:djEx"}).to_string();
     fs::write(&target, &original).unwrap();
@@ -83,7 +93,7 @@ fn missing_or_unreadable_key_warns_without_reusing_previous_credentials() {
     assert!(fs::read_to_string(&target).unwrap() == "{");
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, all(target_os = "macos", feature = "macos-qa")))]
 #[test]
 fn absent_backup_preserves_the_existing_slot_and_protects_legacy_plaintext() {
     let (dir, store) = case();

@@ -14,8 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-26
-            cpu: arm64
           - runner: macos-26-intel
             cpu: x86_64
     runs-on: ${{ matrix.runner }}
@@ -39,3 +37,8 @@ jobs:
         run: |
           xcrun swiftc -swift-version 5 -parse-as-library macos/Orb.swift tests/macos/OrbTests.swift -o "$RUNNER_TEMP/test-orb"
           "$RUNNER_TEMP/test-orb"
+      - name: Check authenticated downloads, document validation and PDF export
+        run: python3 -B tests/macos/download.py
+      - name: Test storage, temporary Keychain, collection and simulated model protocols
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --features macos-qa -- --test-threads=1

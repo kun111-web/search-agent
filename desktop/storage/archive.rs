@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, HashMap, HashSet},
-    fs::{self, File, OpenOptions},
+    fs::{self, OpenOptions},
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
     sync::LazyLock,
@@ -173,8 +173,7 @@ pub(super) struct Day {
 // 重建去重表时一次查明尾行边界，后续每批追加无需再次读盘。外部修改、文件切换或
 // 写入失败时整个热缓存一起失效，下次从最后的实际内容重新计算。
 fn lines(path: &Path, mut apply: impl FnMut(&[u8])) -> Result<bool> {
-    files::safe(path)?;
-    let mut reader = BufReader::with_capacity(64 * 1024, File::open(path).map_err(files::error)?);
+    let mut reader = BufReader::with_capacity(64 * 1024, files::read(path)?);
     let mut buf = Vec::new();
     let mut needs_newline = false;
     while reader.read_until(b'\n', &mut buf).map_err(files::error)? > 0 {
@@ -384,7 +383,6 @@ fn encode(items: &[Value]) -> Result<Vec<u8>> {
 }
 
 fn append(path: &Path, items: &[Value], needs_newline: bool) -> Result<()> {
-    files::safe(path)?;
     let mut opts = OpenOptions::new();
     opts.append(true);
     #[cfg(windows)]
@@ -394,14 +392,31 @@ fn append(path: &Path, items: &[Value], needs_newline: bool) -> Result<()> {
         // 一批一次写透。保留系统缓冲以支持 JSONL 的非扇区对齐长度。
         opts.custom_flags(FILE_FLAG_WRITE_THROUGH);
     }
-    let mut file = opts.open(path).map_err(files::error)?;
+    let mut file = files::open(path, &mut opts)?;
     let mut data = encode(items)?;
     if needs_newline {
         data.insert(0, b'\n');
     }
+    #[cfg(windows)]
     file.write_all(&data).map_err(files::error)?;
     #[cfg(not(windows))]
-    file.sync_data().map_err(files::error)?;
+    {
+        let original = file.metadata().map_err(files::error)?.len();
+        if let Err(err) = file.write_all(&data).and_then(|_| file.sync_data()) {
+            // JSONL batches must not leave a partial tail after a short write.
+            if file
+                .set_len(original)
+                .and_then(|_| file.sync_data())
+                .is_err()
+            {
+                return Err(format!(
+                    "{}。未能回退追加内容，请检查末行",
+                    files::error(err)
+                ));
+            }
+            return Err(files::error(err));
+        }
+    }
     Ok(())
 }
 

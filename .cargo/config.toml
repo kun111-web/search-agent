@@ -1,3 +1,6 @@
+[alias]
+xtask = "run --quiet --locked --package xtask --"
+
 # Both the app and the installer must start on a clean Windows x64 machine
 # before any optional WebView2 runtime installation can take place.
 [target.x86_64-pc-windows-msvc]

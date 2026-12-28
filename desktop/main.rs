@@ -1,5 +1,3 @@
-#![cfg_attr(not(feature = "desktop-qa"), windows_subsystem = "windows")]
-
 mod app;
 mod browser;
 mod files;

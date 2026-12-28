@@ -37,7 +37,7 @@
 
     <section id="panel-task" class="panel">
       <textarea id="task" rows="3" placeholder="写给 Agent 的要求，例如：只要最新文章的标题和摘要，忽略广告和盘面播报"></textarea>
-      <p class="hint">最多勾选两个网页。留空会采集当前页，切换标签或收起侧栏后仍会继续。采集不调用模型。开始筛选会按当前要求重新判断本次运行采到的内容，命中缓存的条目不重复调用。未配置密钥时直接显示原文。</p>
+      <p class="hint">最多勾选两个网页。留空会采集当前页，切换标签或收起侧栏后仍会继续。采集不调用模型。开始筛选会按当前要求重新判断本次运行采到的内容，命中缓存的条目不重复调用。未配置可用模型时直接显示原文。筛选会向所选服务发送内容，可能产生费用。</p>
 
       <details id="snapshot" class="snapshot" hidden>
         <summary>当前页摘录</summary>

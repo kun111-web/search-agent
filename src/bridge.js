@@ -1,6 +1,14 @@
 // Compiled into local panels. Remote controllers disable WebMessage and host objects.
 ((role) => {
-  const host = window.chrome.webview;
+  // Only the three embedded, navigation-locked panels have a transport.
+  const webview = window.chrome?.webview;
+  const webkit = window.webkit?.messageHandlers?.workbench;
+  const host = webview || {
+    postMessage: (request) => webkit.postMessage(JSON.stringify(request)),
+    addEventListener: (_, receive) => Object.defineProperty(window, "__receiveNative", {
+      value: (data) => receive({ data })
+    })
+  };
   const listeners = new Map();
   const pending = new Map();
   let serial = 0;
@@ -76,7 +84,7 @@
     acknowledge: "data:ack"
   };
   window.browser = Object.freeze({
-    canImportLegacy: role === "collector",
+    canImportLegacy: role === "collector" && Boolean(webview),
     ...methods(role === "chrome" ? toolbar : collector), ready: () => invoke("browser:ready"),
     onState: subscribe("browser:state"), onCollect: subscribe("page:collected"),
     onFileEvent: subscribe("files:event"), onAgent: subscribe("agent:event"),
