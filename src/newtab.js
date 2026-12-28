@@ -1,5 +1,4 @@
-// 新标签页是 file:// 沙箱页，没有 preload 能共享主进程模块，这几条规则和
-// electron/navigation.js 是同一套，改一处记得改另一处。
+// 新标签与网页共享同一非特权控制器，跳转仍由 Rust 复核。
 const SCHEME_PATTERN = /^([a-zA-Z][a-zA-Z\d+\-.]*):/;
 const BLOCKED_SCHEMES = new Set(["javascript", "data", "blob", "vbscript", "filesystem"]);
 const HOST_PORT_PATTERN = /^[\w-]+(?:\.[\w-]+)*:\d+(?:[/?#]|$)/;
@@ -29,7 +28,7 @@ function targetFor(value) {
     return "";
   }
   if (scheme && !HOST_PORT_PATTERN.test(value)) {
-    return value;
+    return /^(https?)$/i.test(scheme) ? value : "";
   }
   return `${LOCAL_HOST_PATTERN.test(value) ? "http" : "https"}://${value}`;
 }

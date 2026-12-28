@@ -3,134 +3,84 @@
 [![test](https://github.com/kun111-web/search-agent/actions/workflows/test.yml/badge.svg)](https://github.com/kun111-web/search-agent/actions/workflows/test.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A desktop browser that watches pages for you. Keep a few sites open; it picks up new items, asks a language model which ones are worth reading, and files the keepers by day. Shrink the window to a floating orb on the screen edge — new items appear beside it.
+Search Agent watches up to two browser tabs, filters new items with a language model, and saves selected items in a daily archive. It runs on Windows x64 and has a Chinese interface. The Rust edition uses native Win32 windows and the shared Microsoft Edge WebView2 Runtime.
 
-- **Collect**: A live probe watches the DOM. Up to two tabs at once, each with its own quota and retries, so one dead site does not stall the other.
-- **Filter**: Items go to the model in batches. Judgments are cached per model, so the same item is not paid for twice. If the primary model drops, a fallback takes over.
-- **Archive**: Keepers are stored as daily JSONL, one copy per item. Export as Markdown, CSV, or JSON.
-- **Orb**: Draggable, resizable, remembers the last size. A two-line status bar shows collection on top and the model below.
+## Download
 
-## Getting started
+[Search Agent v0.3.0-rc.2 for Windows 10 and 11 x64](https://github.com/kun111-web/search-agent/releases/tag/v0.3.0-rc.2) is a release candidate.
 
-Node.js 18 or later.
-
-```bash
-npm install
-npm start
-```
-
-Build a Windows installer:
-
-```bash
-npm run dist
-```
-
-## Configure a model first
-
-The source ships with **no API URL, model name, or API key**. Open the app, go to the Collect panel on the right → Settings, and fill in all three:
-
-| Field | Notes |
+| File | When to use it |
 | --- | --- |
-| API Base URL | Stop at `/v1`, e.g. `https://api.example.com/v1`. A full path is also fine — the app will not append the suffix twice. |
-| Model | The model id from your provider's docs. |
-| API Key | Encrypted on disk with Windows DPAPI, bound to the current Windows account. |
+| `Search.Agent.Setup.exe` | Install for the current Windows user. The installer can download WebView2 from Microsoft if it is missing. |
+| `Search.Agent.exe` | Run the same application without installing it. WebView2 must already be available. |
+| `SHA256SUMS.txt` | Compare the download with `Get-FileHash -Algorithm SHA256` in PowerShell. |
 
-A model is only used when all three are set. Leave any one blank and that model stays out of filtering.
+Both executables are unsigned. The installer creates **Search Agent Rust** shortcuts. The standalone file and installed program share a profile under your Windows account. Neither requires Node.js.
 
-### Two API formats
+The Rust edition leaves the old Electron installation and records in place. A new profile starts with an empty archive, no saved tabs and no configured providers. Sign in to websites again as needed. Reinstalling or repairing keeps your Rust settings.
 
-Providers do not all speak the same request shape. Pick the format that matches yours:
+## First collection
 
-| | `chat` | `responses` |
-| --- | --- | --- |
-| Path | `{base}/chat/completions` | `{base}/responses` |
-| Prompt | Everything in `messages` | System text in `instructions`, the rest in `input` |
-| Reply | `choices[0].message.content` | Walk the `output` array for `output_text` |
+1. Open one or two sources. Open **采集助手** with `Ctrl+Shift+A`.
+2. In **设置**, enter the API base URL, model name, key and format. Each provider needs all three values before it can be used. The fallback provider is optional.
+3. Choose **测试连接** to check the providers. This sends requests and can incur charges. Review the provider before sending page content.
+4. Choose the source tabs, describe what to keep and start collecting. You can collapse the sidebar or switch to the floating orb while collection continues.
 
-If you are unsure, start with `chat` — most providers accept it. The wrong format comes back as a 4xx; Settings → Test connection will show it immediately.
+Collection retries each source independently. Filter decisions are cached per model. After switching to the fallback, the app retries the primary provider after a five-minute cooldown. You can export the archive as Markdown, CSV or JSON.
 
-Two details on `responses`: the text is not guaranteed to sit at `output[0]` (reasoning and tool-call items often come first), so the client walks the array. That API also stores each turn on the server by default; this app sets `store: false` so collected content is not left on someone else's machine.
+## Model APIs
 
-### Fallback model
+Choose the format separately for each provider. A base path ending in `/v1` or a complete endpoint works. The client avoids duplicating the endpoint suffix.
 
-Fill in a second set and it becomes the fallback. The app switches on network errors, rate limits, a bad key, or a bad model name. The switch sticks — it will not burn a 60-second timeout on every batch — and retries the primary after a 5-minute cooldown. Each model picks its own format; they do not have to match.
+| Format | Endpoint | Request | Result |
+| --- | --- | --- | --- |
+| Chat Completions | `/chat/completions` | `messages` | `choices[0].message.content` |
+| Responses | `/responses` | `instructions` and `input` with `store: false` | `output_text` in the response or in its output items |
 
-A reply that is not usable JSON does not trigger a switch. The other provider would likely fail the same way, and that would waste another batch of tokens.
+**The public source and downloads contain no preset sites, provider addresses, model names or API keys.** You can import your own settings from a trusted file in **设置**. The app previews the provider and asks for confirmation. It only reads the data section of a legacy import script and never executes the script.
 
-## Default sites
+## Local data
 
-`electron/default-sites.js` starts empty. To open your usual sites on launch, add them:
-
-```js
-const DEFAULT_SITES = [
-  { url: "https://example.com/", label: "Site name" },
-];
-```
-
-Those pages open automatically and are checked in the collect panel, so you can hit Start collect right away. Leave the list empty and you get a blank tab; pages you open yourself can still be checked for collection.
-
-## Where data lives
-
-Everything sits in Electron's userData directory (`%APPDATA%\Search Agent\` on Windows):
-
-| File | Contents |
+| Folder | Contents |
 | --- | --- |
-| `agent-settings.json` | Settings; the key is stored encrypted |
-| `pool/*.jsonl` | Collection pool — raw items not yet filtered |
-| `archive/*.jsonl` | Daily archive of keepers |
-| `filter-cache.json` | Model judgment cache |
-| `session.json` | Tabs that were open last time |
+| `%APPDATA%\Search Agent Rust` | Settings, saved tabs, collection pool, model cache and daily JSONL archives |
+| `%APPDATA%\Search Agent Rust Backups` | Backups used for recovery |
+| `%LOCALAPPDATA%\Search Agent Rust WebView2` | Browser profile, cookies and cache |
+| `%LOCALAPPDATA%\Programs\Search Agent Rust` | Default installation directory |
 
-The source tree never holds runtime data.
+Saved keys are protected with Windows DPAPI for the current account. Treat exported records and configuration files as private. Uninstalling keeps application data and backups.
 
-## Tests
+## Build and test
 
-```bash
-npm test
-```
-
-Seven suites, 141 cases. Six run inside Electron (they need `app`, `safeStorage`, and the like); one is plain Node:
-
-| Suite | Covers |
-| --- | --- |
-| `api-format-test.js` | Request body, path, and reply parsing for both API formats, including a primary and fallback that use different formats (local HTTP server stands in for the model) |
-| `bugfix-test.js` | Cache partitioning, error kinds, restart after stop, probe teardown, per-site quotas, corrupt settings, orb geometry |
-| `dedup-fix-test.js` | Dedup fingerprints and archive format migration |
-| `orb-render-test.js` | Orb scroll position, new-item highlight, mouse pass-through |
-| `picks-render-test.js` | Collect-panel checkbox list rebuilds |
-| `retry-pace-test.js` | Disconnect backoff pacing and reconnect status |
-| `scrape-flow-test.js` | The full path from collect to archive |
-
-On Windows, turn on logging to see Electron suite output:
+Use Windows x64, Rust MSVC, Visual Studio C++ build tools, the Windows SDK and WebView2. Packaging also requires NSIS 3 and internet access for the signed Microsoft bootstrapper.
 
 ```powershell
-$env:ELECTRON_ENABLE_LOGGING="1"
-npx electron bugfix-test.js
+cargo run --locked --bin search-agent
+cargo test --locked -- --test-threads=1
+.\installer\build.ps1
 ```
 
-## Layout
+The build writes both executables to `dist\rust`. The standalone file matches the program inside the installer.
 
-```
-electron/            Main process
-  main.js            Entry: windows, IPC, startup cleanup
-  tabs.js            Tabs and probe injection
-  live-probe.js      Probe script injected into the page
-  orb.js             Floating orb window
-  default-sites.js   Sites opened on a blank launch (empty by default)
-  agent/
-    scraper.js       Collect loop: polling, quotas, retries, backoff
-    llm.js           Model HTTP calls — both API formats live here
-    model-pool.js    Primary / fallback switching
-    filter.js        Filtering and judgment cache
-    archive.js       Daily archive
-    settings.js      Settings I/O and key encryption
-    dedup.js         Dedup fingerprints
-src/                 Renderer: browser chrome, collect panel, orb UI
-bundle/              Scripts that pack the installer plus a local config import
+For additional checks, install 7-Zip and use Python 3.11 or later in a separate environment.
+
+```powershell
+python -m pip install -r tests/desktop/requirements.txt
+python -B tests/package_verify.py
+.\tests\desktop\run.ps1 -Scenarios flow
+.\installer\build.ps1 -Qa
+python -B tests/desktop/setup_ui.py
 ```
 
-The script under `bundle/` embeds a **plaintext copy of the key on this machine** into an import script, so you can set up another of your own PCs. Do not hand that folder to anyone who should not see the key.
+The package check uses an isolated registry and temporary directories for installation, repair and removal. The browser tests use a separate profile, local pages and simulated model endpoints. No live API credentials are required.
+
+## Code map
+
+- [Desktop entry point](desktop/main.rs) and [WebView2 integration](desktop/webview.rs)
+- [Collection and filtering](desktop/engine) and [local storage](desktop/storage)
+- [Browser and sidebar UI](src) and [installer](installer)
+- [Regression tests](tests)
 
 ## License
 
-MIT
+[MIT](LICENSE)

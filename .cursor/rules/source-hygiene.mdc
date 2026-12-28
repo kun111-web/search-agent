@@ -7,9 +7,10 @@ alwaysApply: true
 
 This tree is a public GitHub repo. Defaults stay empty.
 
-- `electron/agent/settings.js`: `baseUrl`, `model`, `apiKey`, `fallbackBaseUrl`, `fallbackModel`, `fallbackApiKey` are `""`. Do not put a real provider URL or key in source, tests, README examples, or bundle templates.
-- `electron/default-sites.js`: `DEFAULT_SITES` stays `[]`. No business hostnames. Tests use `example.com` (or `news.example.com`), never a real watched site.
-- Do not commit `%APPDATA%\Search Agent\` files: `agent-settings.json`, `*.jsonl`, `filter-cache.json`, `session.json`, `*.corrupt`.
+- Keep `desktop/storage/settings.rs` defaults empty for `baseUrl`, `model`, `apiKey`, `fallbackBaseUrl`, `fallbackModel` and `fallbackApiKey`. A new profile must start with an empty `defaultSites` list.
+- Use loopback servers and reserved example domains in tests. Keep real providers, credentials and watched sites out of source, documentation, fixtures and releases.
+- Build from a clean checkout of the target tag and run `tests/package_verify.py` before publishing. Never include settings, distribution scripts or profile data.
+- Do not commit `%APPDATA%\Search Agent Rust\` files: `agent-settings.json`, `*.jsonl`, `filter-cache.json`, `session.json`, `*.corrupt`.
 - Do not `git add -f` anything `.gitignore` already covers.
 
 A model is usable only when URL, model name, and key are all set. Frontend and `ModelPool` must keep that rule.

@@ -113,7 +113,7 @@ body[data-side="left"] {
   text-shadow: 0 1px 1px rgba(255, 255, 255, 0.8);
 }
 
-/* 采集运行中时慢速呼吸，停止后静止 */
+/* 用静态状态环显示任务运行，避免透明窗口持续重绘。 */
 .ring {
   position: absolute;
   inset: -4px;
@@ -123,25 +123,14 @@ body[data-side="left"] {
 }
 
 .ring.running {
-  animation: pulse 2.4s ease-out infinite;
-}
-
-@keyframes pulse {
-  0% {
-    transform: scale(0.92);
-    opacity: 0.75;
-  }
-  100% {
-    transform: scale(1.28);
-    opacity: 0;
-  }
+  opacity: 0.56;
 }
 
 .badge {
   position: absolute;
   z-index: 3;
-  top: -2px;
-  right: -2px;
+  top: 1px;
+  right: 1px;
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
@@ -371,7 +360,6 @@ body[data-side="left"] .resize {
 .status .line.on .dot,
 .status .line.warn .dot {
   visibility: visible;
-  animation: blink 1.6s ease-in-out infinite;
 }
 
 .status .line.warn {
@@ -380,12 +368,6 @@ body[data-side="left"] .resize {
 
 .status .line.warn .dot {
   background: var(--brand);
-}
-
-@keyframes blink {
-  50% {
-    opacity: 0.25;
-  }
 }
 
 /* 只有消息这块跟着字号倍率走，面板头部不跟：那几个按钮一放大就把标题挤没了，
@@ -500,3 +482,5 @@ body[data-side="left"] .resize {
   background: #c3c8d2;
   border-radius: 3px;
 }
+
+#copy-selection { position: fixed; z-index: 20; cursor: pointer; padding: 7px 10px; background: white; color: #172b4d; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px #10203033; }
