@@ -106,6 +106,7 @@ def compile_slice(temp, cpu, target_dir, qa):
         print(f"{cpu} build path counts before strip={before}, after={after}", flush=True)
         if after:
             print("Rust archive path counts:", path_counts(library), flush=True)
+            raise SystemExit("The executable contains development paths. Inspect the path mappings before signing.")
     if output("lipo", "-archs", binary) != cpu:
         raise SystemExit("The Mach-O slice has an unexpected architecture")
     return binary

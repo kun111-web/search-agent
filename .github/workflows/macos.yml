@@ -15,8 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: xcode-27
-            cpu: arm64
+          - runner: macos-15-intel
+            cpu: x86_64
+          - runner: macos-26-intel
+            cpu: x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 34
     env:
@@ -33,10 +35,33 @@ jobs:
           xcodebuild -version
           xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -typecheck -D MACOS_QA -import-objc-header macos/Core.h macos/*.swift tests/macos/Scenario.swift
       - name: Build a separate native QA app for this chip
+        id: host
         timeout-minutes: 14
         run: python3 -B -u macos/build.py --qa
-      - name: Exercise browser, isolation, live collection, performance and restore
-        run: python3 -B -u tests/macos/scenarios.py
+      - name: Browse, verify bridge isolation and restore the session
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py browser
+      - name: Collect, filter and measure idle, hidden, minimized and orb states
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py flow
+      - name: Verify exports, backup and recovery
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py storage
+      - name: Check pending navigation, long text and interrupted exit
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py navigation
+      - name: Check redirect containment and independent sources
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py redirect
+      - name: Check active refresh and SPA updates
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py refresh
       - name: Check real frame scheduling and the native floating panel
         if: ${{ !cancelled() }}
         run: |

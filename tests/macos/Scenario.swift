@@ -15,6 +15,7 @@ final class Scenario {
     private var selection: String?
     private var notices = [String]()
     private let board = NSPasteboard.withUniqueName()
+    private var cleanupView: WKWebView?
 
     init() {
         let args = CommandLine.arguments
@@ -42,14 +43,27 @@ final class Scenario {
     // under this same QA bundle ID after the last process has released the store.
     func removeStore() {
         board.releaseGlobally()
-        let id = dataID
         DispatchQueue.main.asyncAfter(deadline:.now() + 25) { exit(55) }
+        // Initialize WebKit before enumerating profiles. Never open the
+        // persistent store being removed here.
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        cleanupView = WKWebView(frame:.zero, configuration:config)
+        cleanupView?.evaluateJavaScript("1") { [self] value, error in
+            guard error == nil, value as? Int == 1 else { exit(61) }
+            removeProfile()
+        }
+    }
+
+    private func removeProfile() {
+        let id = dataID
         WKWebsiteDataStore.fetchAllDataStoreIdentifiers { ids in
-            guard ids.contains(id) else { exit(0) }
+            guard ids.contains(id) else { NSApp.terminate(nil); return }
             WKWebsiteDataStore.remove(forIdentifier:id) { error in
                 guard error == nil else { exit(56) }
                 WKWebsiteDataStore.fetchAllDataStoreIdentifiers { remaining in
-                    exit(remaining.contains(id) ? 57 : 0)
+                    guard !remaining.contains(id) else { exit(57) }
+                    NSApp.terminate(nil)
                 }
             }
         }
@@ -93,6 +107,10 @@ final class Scenario {
     func copy(_ text: String) -> Bool {
         board.clearContents()
         return board.setString(text,forType:.string)
+    }
+
+    func terminating() {
+        reply(["terminating":true])
     }
 
     func ended() {

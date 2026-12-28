@@ -40,7 +40,10 @@ def audit(app, version):
         "CFBundleIconFile": "SearchAgent.icns",
     }.items():
         assert props[key] == value, key
-    assert re.fullmatch(r"\d+\.\d+\.\d+", props["CFBundleVersion"])
+    major, minor, patch = map(int, version.split("-")[0].split("."))
+    suffix = int(version.rsplit(".", 1)[1]) if "-" in version else 999
+    assert props["CFBundleVersion"] == f"{major * 1000 + minor}.{patch}.{suffix}"
+    assert props["NSHighResolutionCapable"] is True and "zh_CN" in props["CFBundleLocalizations"]
     assert (app / ICON).read_bytes()[:4] == b"icns"
     run("codesign", "--verify", "--deep", "--strict", "--verbose=2", app)
     signing = output("codesign", "-dvvv", app)
@@ -63,8 +66,10 @@ def audit(app, version):
     body = binary.read_bytes()
     for i, marker in enumerate((b"SEARCH_AGENT_QA_", b"MACOS_QA", b"search-agent.keychain",
                                 b"com.searchagent.desktop.qa", b"/Users/", b"/private/var/folders/",
-                                b"/Applications/Xcode", str(ROOT).encode(), b"node_modules/")):
+                                b"/Applications/Xcode", str(ROOT).encode(), b"node_modules/",
+                                b"/.cargo/", b"/.rustup/", b"SEARCH_AGENT_API_DIGEST", b"sa-private-")):
         assert marker not in body, f"Unexpected test or developer path marker {i}"
+    assert not re.search(rb"(?:gh[pousr]_|github_pat_|sk-)[A-Za-z0-9_-]{18,}", body), "Unexpected credential marker"
     return files
 
 

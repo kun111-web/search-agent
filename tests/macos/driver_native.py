@@ -45,6 +45,7 @@ class App:
         self.proc = subprocess.Popen(self.args, env=self.env, stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
         self.pending = b""
+        self.finished = False
         try:
             info = self.receive(70)
             machine = platform.machine()
@@ -61,9 +62,12 @@ class App:
         if self.proc.poll() is None:
             self.proc.kill()
         self.proc.wait(timeout=8)
+        self.finished = True
 
     def __exit__(self, kind, *_):
         if self.proc.poll() is not None:
+            if not kind and not self.finished:
+                raise RuntimeError("Unexpected exit from the QA application")
             return
         try:
             if not kind:
@@ -101,8 +105,10 @@ class App:
         return json.loads(result["json"]) if "json" in result else result["value"]
 
     def ended(self):
+        assert self.receive().get("terminating")
         assert self.receive().get("ended")
         assert self.proc.wait(timeout=12) == 0
+        self.finished = True
 
     def js(self, expression, name="collector"):
         return self.call("js", name, source=expression)
@@ -154,4 +160,15 @@ class App:
                    "peakWebKit": max(r[2] for r in rows)}
         print("Sample", json.dumps(metrics), flush=True)
         assert metrics["peakWebKit"] > 0
+        if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                if stage == "idle":
+                    summary.write(f"### Native app and WebKit on {metrics['cpu']} · macOS {platform.mac_ver()[0]}\n\n")
+                    summary.write(f"Each state has {count} one-second observations. "
+                                  "CPU is summed across cores. RSS includes shared memory. "
+                                  "WebKit includes new processes since the app launch baseline.\n\n")
+                    summary.write("| State | Mean CPU | Peak CPU | Mean RSS (MiB) | Peak RSS (MiB) | Peak WebKit processes |\n")
+                    summary.write("| --- | ---: | ---: | ---: | ---: | ---: |\n")
+                summary.write(f"| {stage} | {metrics['meanCPU']}% | {metrics['peakCPU']}% | "
+                              f"{metrics['meanMiB']} | {metrics['peakMiB']} | {metrics['peakWebKit']} |\n")
         return metrics

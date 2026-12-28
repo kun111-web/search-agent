@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 typealias Object = [String: Any]
 
@@ -78,13 +78,22 @@ final class Core {
         }
     }
 
-    func stop(_ done: @escaping @MainActor () -> Void) {
-        guard let handle else { done(); return }
+    func stop(_ done: @escaping @MainActor @Sendable () -> Void) {
+        // terminateLater runs an AppKit modal loop. A quit requested by a
+        // main-queue callback (including restore) cannot re-enter that queue.
+        // Reply from a run-loop source even when startup made no handle.
+        let finish: @Sendable () -> Void = {
+            RunLoop.main.perform(inModes: [.default, .modalPanel]) {
+                MainActor.assumeIsolated { done() }
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+        }
+        guard let handle else { finish(); return }
         self.handle = nil
         pending.removeAll()
         queue.async {
             sa_stop(handle.ptr)
-            DispatchQueue.main.async { done() }
+            finish()
         }
     }
 }

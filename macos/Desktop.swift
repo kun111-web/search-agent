@@ -330,6 +330,9 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return .terminateCancel
         }
         closing = true
+        #if MACOS_QA
+        scenario.terminating()
+        #endif
         broadcast?.cancel()
         panelFlush?.cancel()
         persist()
