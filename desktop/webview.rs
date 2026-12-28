@@ -102,13 +102,7 @@ pub fn environment(path: &Path) -> Result<ICoreWebView2Environment> {
     pump_until(Duration::from_secs(35), || rx.try_recv().ok())??.context("WebView2 环境未创建")
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Role {
-    Toolbar,
-    Collector,
-    Orb,
-    Page,
-}
+pub use crate::panels::Role;
 
 pub struct View {
     pub control: ICoreWebView2Controller,

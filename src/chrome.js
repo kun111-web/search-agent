@@ -8,6 +8,7 @@ const progressEl = document.querySelector("#progress");
 const collectorBtn = document.querySelector("#toggle-collector");
 
 let editingUrl = false;
+let composingUrl = false;
 let state = null;
 let tabsSignature = "";
 
@@ -121,8 +122,11 @@ window.browser.onFileEvent((event) => {
 document.querySelector("#dismiss-file-notice").addEventListener("click", () => { fileNotice.hidden = true; });
 collectorBtn.addEventListener("click", () => window.browser.toggleCollector());
 
+urlInput.addEventListener("compositionstart", () => { composingUrl = true; });
+urlInput.addEventListener("compositionend", () => { composingUrl = false; });
 document.querySelector("#omnibox").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (composingUrl) return;
   const destination = urlInput.value;
   editingUrl = false;
   urlInput.blur();
@@ -135,6 +139,7 @@ urlInput.addEventListener("focus", () => {
 });
 
 urlInput.addEventListener("blur", () => {
+  composingUrl = false;
   editingUrl = false;
   if (state) {
     urlInput.value = state.displayUrl;
@@ -142,6 +147,7 @@ urlInput.addEventListener("blur", () => {
 });
 
 window.addEventListener("keydown", (event) => {
+  if (event.isComposing || composingUrl) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") {
     event.preventDefault();
     urlInput.focus();

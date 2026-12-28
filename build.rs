@@ -1,6 +1,14 @@
+#[cfg(windows)]
 use std::{env, fs, path::PathBuf};
 
+#[cfg(not(windows))]
+fn main() {}
+
+#[cfg(windows)]
 fn main() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
     println!("cargo:rerun-if-changed=assets/icon.ico");
     println!("cargo:rerun-if-changed=Cargo.toml");
     let icon = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/icon.ico");

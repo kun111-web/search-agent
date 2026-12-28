@@ -432,8 +432,9 @@ panelBody.addEventListener("contextmenu", (event) => {
   event.preventDefault();
   selectedText = window.getSelection().toString();
   copySelected.hidden = false;
-  copySelected.style.left = Math.max(0, Math.min(innerWidth - copySelected.offsetWidth, event.clientX)) + "px";
-  copySelected.style.top = Math.max(0, Math.min(innerHeight - copySelected.offsetHeight, event.clientY)) + "px";
+  const bounds = panel.getBoundingClientRect();
+  copySelected.style.left = Math.max(bounds.left, Math.min(bounds.right - copySelected.offsetWidth, event.clientX)) + "px";
+  copySelected.style.top = Math.max(bounds.top, Math.min(bounds.bottom - copySelected.offsetHeight, event.clientY)) + "px";
 });
 copySelected.onpointerdown = (event) => event.preventDefault();
 copySelected.onclick = async () => {

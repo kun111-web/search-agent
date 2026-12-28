@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
+    fs,
     io::{Read, Write},
     path::{Path, PathBuf},
 };
@@ -52,12 +52,25 @@ struct Manifest {
 }
 
 fn sizes(index: &Index) -> u64 {
-    index.values().map(|f| f.bytes).sum()
+    index.values().fold(0, |sum, f| sum.saturating_add(f.bytes))
 }
 
 fn transfer(path: &Path, mut dest: impl Write) -> Result<Entry> {
-    files::safe(path)?;
-    let mut source = File::open(path).map_err(files::error)?;
+    #[cfg(target_os = "macos")]
+    if path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.starts_with("agent-settings.json"))
+    {
+        let bytes = zeroize::Zeroizing::new(files::get(path)?.ok_or("未找到设置文件")?);
+        settings::check_copy(&bytes)?;
+        dest.write_all(&bytes).map_err(files::error)?;
+        return Ok(Entry {
+            bytes: bytes.len() as u64,
+            sha256: format!("{:x}", Sha256::digest(&*bytes)),
+        });
+    }
+    let mut source = files::read(path)?;
     let mut sha = Sha256::new();
     let mut bytes = 0;
     let mut buf = vec![0; 128 * 1024];
@@ -222,7 +235,23 @@ fn space(dir: &Path, required: u64) -> Result<()> {
             return Err("磁盘空间不足，无法安全完成备份或恢复，请释放空间后重试".into());
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        use std::{mem::MaybeUninit, os::fd::AsRawFd};
+        let file = files::read(dir)?;
+        let mut stat = MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: fstatfs initializes the supplied structure on success.
+        if unsafe { libc::fstatfs(file.as_raw_fd(), stat.as_mut_ptr()) } != 0 {
+            return Err("无法查询磁盘剩余空间，请检查目录权限".into());
+        }
+        // SAFETY: the call above succeeded.
+        let stat = unsafe { stat.assume_init() };
+        let free = stat.f_bavail.saturating_mul(u64::from(stat.f_bsize));
+        if free < required.saturating_add(1_048_576) {
+            return Err("磁盘空间不足，无法安全完成备份或恢复，请释放空间后重试".into());
+        }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (dir, required);
     Ok(())
 }
@@ -322,7 +351,13 @@ fn create(store: &Store, index: Index) -> Result<(String, Manifest)> {
         }
     }
     space(&store.backups, sizes(&index))?;
-    let temp = tempfile::Builder::new()
+    let mut builder = tempfile::Builder::new();
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o700));
+    }
+    let temp = builder
         .prefix(".creating-")
         .tempdir_in(&store.backups)
         .map_err(files::error)?;
@@ -349,6 +384,8 @@ fn create(store: &Store, index: Index) -> Result<(String, Manifest)> {
     let id = format!("{:x}", Sha256::digest(&bytes));
     files::write_bytes(&temp.path().join("manifest.json"), &bytes)?;
     fs::rename(temp.path(), snapshot(store, &id)?).map_err(files::error)?;
+    #[cfg(target_os = "macos")]
+    files::sync_directory(&store.backups)?;
     let checked = verify(store, &id)?;
     Ok((id, checked))
 }
@@ -502,6 +539,8 @@ impl Store {
     }
     pub fn backup(&self) -> Result {
         self.run(|_| {
+            #[cfg(target_os = "macos")]
+            settings::protect_profile(&self.root)?;
             let (id, m) = create(self, inventory(&self.root, true)?)?;
             Ok(summary(&id, &m))
         })
@@ -513,6 +552,8 @@ impl Store {
         self.transact(true, |cache| {
             *cache = archive::Cache::default();
             recover(self)?;
+            #[cfg(target_os = "macos")]
+            settings::protect_profile(&self.root)?;
             match migrate(self, None) {
                 Ok(value) => Ok(value),
                 Err(e) => {
@@ -586,6 +627,8 @@ impl Store {
     pub fn restore(&self, id: &str) -> Result {
         self.run(|cache| {
             let target = verify(self, id)?;
+            #[cfg(target_os = "macos")]
+            settings::protect_profile(&self.root)?;
             let (previous, before) = create(self, inventory(&self.root, true)?)?;
             space(&self.root, sizes(&target.entries))?;
             let journal = self.root.join("migration/recovery.json");
@@ -640,7 +683,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{cell::Cell, process::Command};
+    use std::{cell::Cell, fs::File, process::Command};
     thread_local! {static FAIL_AFTER:Cell<usize>=const{Cell::new(0)};}
 
     // 仅测试二进制内可触发。直接退出进程，故意不运行 NamedTempFile 和锁的析构函数。
@@ -719,7 +762,7 @@ mod tests {
         assert_eq!(fs::read_dir(s.root().join("archive")).unwrap().count(), 1);
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn insufficient_space_fails_before_creating_any_backup() {
         let root = std::env::current_dir().unwrap().join("out/qa-storage");

@@ -1,0 +1,97 @@
+name: macOS
+on:
+  workflow_call:
+    inputs:
+      cpu:
+        required: true
+        type: string
+      verify_image:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      cpu:
+        description: Native Mac architecture
+        required: true
+        type: choice
+        options: [arm64, x86_64]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Native ${{ inputs.cpu }}
+    # Use one Apple Silicon host for both the web tests and the copied DMG.
+    # Manual reruns can try other standard arm64 images during capacity shortages.
+    runs-on: >-
+      ${{ inputs.cpu == 'x86_64' && 'macos-26-intel' ||
+          github.run_attempt == '2' && 'macos-15' ||
+          github.run_attempt == '3' && 'xcode-27' || 'macos-26' }}
+    timeout-minutes: 40
+    env:
+      EXPECTED_CPU: ${{ inputs.cpu }}
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check Swift application and AppKit delegate signatures
+        run: |
+          test "$(uname -m)" = "$EXPECTED_CPU"
+          sw_vers
+          xcodebuild -version
+          xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -typecheck -D MACOS_QA -import-objc-header macos/Core.h macos/*.swift tests/macos/Scenario.swift
+      - name: Build a separate native QA app for this chip
+        id: host
+        timeout-minutes: 14
+        run: python3 -B -u macos/build.py --qa
+      - name: Browse, verify bridge isolation and restore the session
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py browser
+      - name: Collect, filter and measure idle, hidden, minimized and orb states
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py flow
+      - name: Verify exports, backup and recovery
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py storage
+      - name: Check pending navigation, long text and interrupted exit
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py navigation
+      - name: Check redirect containment and independent sources
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py redirect
+      - name: Check active refresh and SPA updates
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python3 -B -u tests/macos/scenarios.py refresh
+      - name: Check real frame scheduling and the native floating panel
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun swiftc -swift-version 5 -parse-as-library tests/macos/Host.swift -o "$RUNNER_TEMP/check-webkit"
+          "$RUNNER_TEMP/check-webkit"
+          xcrun swiftc -swift-version 5 -parse-as-library macos/Orb.swift tests/macos/OrbTests.swift -o "$RUNNER_TEMP/test-orb"
+          "$RUNNER_TEMP/test-orb"
+      - name: Check authenticated downloads, document validation and PDF export
+        if: ${{ !cancelled() }}
+        run: python3 -B tests/macos/download.py
+      - name: Test storage, temporary Keychain, collection and simulated model protocols
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --features macos-qa -- --test-threads=1
+      - name: Fetch the Universal 2 image produced by the Intel build
+        if: ${{ !cancelled() && inputs.verify_image }}
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-universal
+          path: dist/artifacts
+      - name: Verify the mounted image and launch the copied app on Apple Silicon
+        if: ${{ !cancelled() && inputs.verify_image }}
+        run: |
+          test "$(uname -m)" = arm64
+          python3 -B -u tests/macos/package.py --launch

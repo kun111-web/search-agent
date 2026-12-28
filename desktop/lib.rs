@@ -8,6 +8,13 @@ pub const BACKUP_FOLDER: &str = "Search Agent Rust Backups";
 pub const WEBVIEW_FOLDER: &str = "Search Agent Rust WebView2";
 pub const SETUP_FOLDER: &str = "Search Agent Rust Setup";
 pub const SHORTCUT: &str = "Search Agent Rust.lnk";
+pub mod commands;
 pub mod engine;
+#[cfg(target_os = "macos")]
+mod macos;
+pub mod navigation;
+pub mod panels;
+pub mod scripts;
 pub mod storage;
+#[cfg(windows)]
 pub mod webview;

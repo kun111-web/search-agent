@@ -434,6 +434,7 @@ body[data-side="left"] .resize {
 }
 
 .panel-body {
+  -webkit-user-select: text;
   user-select: text;
   cursor: text;
   overflow-wrap: anywhere;

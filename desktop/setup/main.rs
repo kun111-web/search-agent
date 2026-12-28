@@ -1,6 +1,5 @@
-#![windows_subsystem = "windows"]
-//! Invoked from the installer's private extraction directory. No registry-sourced
-//! command line or legacy uninstaller is ever executed.
+// Invoked from the installer's private extraction directory. No registry-sourced
+// command line or legacy uninstaller is ever executed.
 mod identity;
 mod platform;
 #[cfg(feature = "setup-qa")]

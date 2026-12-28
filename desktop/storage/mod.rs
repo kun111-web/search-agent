@@ -48,14 +48,14 @@ impl Store {
         let dir = self.root.join("migration");
         files::make_dir(&dir)?;
         let lock = dir.join("storage.lock");
-        files::safe(&lock)?;
-        let guard = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(lock)
-            .map_err(files::error)?;
+        let guard = files::open(
+            &lock,
+            OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .read(true)
+                .write(true),
+        )?;
         guard
             .try_lock()
             .map_err(|_| "数据目录正被其他实例使用，请关闭其他窗口后重试")?;

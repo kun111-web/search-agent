@@ -1,3 +1,5 @@
+#![cfg(windows)]
+
 //! Real Evergreen controllers, synthetic loopback documents, no desktop interaction.
 use anyhow::{Context, Result};
 use search_agent::webview::*;

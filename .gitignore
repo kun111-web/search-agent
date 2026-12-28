@@ -37,3 +37,16 @@ __pycache__/
 browser-session.json
 import-config.ps1
 /installer-output/
+
+# Native build products, signing material and disposable WebKit test data.
+*.app/
+*.dSYM/
+*.dmg
+*.p12
+*.keychain
+*.keychain-db
+*.mobileprovision
+*.provisionprofile
+*.xcuserstate
+WebKit/
+DerivedData/

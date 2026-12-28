@@ -1,11 +1,15 @@
 [package]
 name = "search-agent"
-version = "0.3.0-rc.2"
+version = "0.4.0-rc.1"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"
 default-run = "search-agent"
 publish = false
+
+[workspace]
+members = ["xtask"]
+resolver = "3"
 
 [lib]
 name = "search_agent"
@@ -13,15 +17,16 @@ path = "desktop/lib.rs"
 
 [[bin]]
 name = "search-agent"
-path = "desktop/main.rs"
+path = "desktop/entry.rs"
 
 [[bin]]
 name = "search-agent-setup"
-path = "desktop/setup/main.rs"
+path = "desktop/setup/entry.rs"
 
 [features]
 desktop-qa = ["windows-sys/Win32_System_StationsAndDesktops", "windows-sys/Win32_Graphics_Gdi"]
 setup-qa = []
+macos-qa = []
 
 [dependencies]
 anyhow = "1"
@@ -39,9 +44,19 @@ sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
 url = "2"
+zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+aes-gcm = { version = "0.10", features = ["zeroize"] }
+core-foundation = "0.10"
+getrandom = "0.4"
+libc = "0.2"
+security-framework = "3.7"
+security-framework-sys = "2.17"
+
+[target.'cfg(windows)'.dependencies]
 webview2-com = "0.39.1"
 winreg = "0.56"
-zeroize = "1"
 windows-core = "0.62"
 windows-sys = { version = "0.61", features = [
  "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem",
@@ -60,7 +75,7 @@ windows = { version = "0.62", features = [
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
 
-[build-dependencies]
+[target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"
 
 [profile.release]

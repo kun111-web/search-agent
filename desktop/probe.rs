@@ -19,18 +19,7 @@ use std::{
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 
-const INSTALL: &str = include_str!("../src/probe/install.js");
-const REFRESH: &str = include_str!("../src/probe/refresh.js");
-const EXTRACT: &str = include_str!("../src/probe/extract.js");
-const DRAIN: &str = r#"(() => {
-  const p=window.__searchAgentLiveProbe;
-  if (!p || p.version!==4 || typeof p.drain !== 'function') return null;
-  const raw=p.drain();
-  if(!Array.isArray(raw)) return [];
-  return raw.slice(0,400).filter(i=>i && typeof i.text==='string' && i.text.length<=4000)
-    .map(i=>({text:i.text,time:String(i.time||'').slice(0,96),ts:Number(i.ts)||0,seq:Number(i.seq)||0}));
-})()"#;
-const REMOVE: &str = r#"(()=>{const p=window.__searchAgentLiveProbe;try{p?.dispose?.()}finally{delete window.__searchAgentLiveProbe}})()"#;
+use search_agent::scripts::{DRAIN, EXTRACT, INSTALL, REFRESH, REMOVE};
 
 type Reply = tokio::sync::oneshot::Sender<Result<Value, String>>;
 struct Batch {

@@ -1,0 +1,48 @@
+name: Verify published Mac download
+on:
+  workflow_dispatch:
+    inputs:
+      sha256:
+        description: Expected SHA-256 of the verified tagged disk image
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref_type == 'tag' && github.repository == 'kun111-web/search-agent'
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [arm64, x86_64]
+    runs-on: >-
+      ${{ matrix.cpu == 'x86_64' && 'macos-26-intel' ||
+          github.run_attempt == '2' && 'macos-15' ||
+          github.run_attempt == '3' && 'xcode-27' || 'macos-26' }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download the exact public DMG listed in the README
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.cpu }}"
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]
+          file="Search-Agent-${GITHUB_REF_NAME#v}-macOS-Universal.dmg"
+          base="https://github.com/kun111-web/search-agent/releases/download/$GITHUB_REF_NAME"
+          grep -F "]($base/$file)" README.md >/dev/null
+          mkdir -p dist/artifacts
+          cd dist/artifacts
+          for name in "$file" SHA256SUMS.txt; do
+            curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 --output "$name" "$base/$name"
+          done
+          grep -Fx "$EXPECTED  $file" SHA256SUMS.txt
+          printf '%s  %s\n' "$EXPECTED" "$file" | shasum -a 256 --check
+      - name: Inspect both slices, verify the signature and exercise launch and quit
+        run: python3 -B -u tests/macos/package.py --launch
