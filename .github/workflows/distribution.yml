@@ -1,9 +1,7 @@
 name: Distribution
 on:
   push:
-    branches: [feature/native-macos]
     tags: ['v*']
-    paths: ['.github/workflows/distribution.yml', 'installer/build.ps1', 'macos/build.py', 'tests/macos/package.py', 'tests/macos/Launch.swift']
   pull_request:
   workflow_dispatch:
 
@@ -18,7 +16,16 @@ jobs:
     env:
       PYTHONUTF8: '1'
     steps:
+      - name: Clone the public tag in an empty checkout
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --branch "$GITHUB_REF_NAME" --single-branch https://github.com/kun111-web/search-agent.git .
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          test "$(git describe --exact-match --tags)" = "$GITHUB_REF_NAME"
       - uses: actions/checkout@v7
+        if: github.ref_type != 'tag'
         with:
           persist-credentials: false
       - uses: actions/setup-python@v7
@@ -84,7 +91,16 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
+      - name: Clone the public tag in an empty checkout
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --branch "$GITHUB_REF_NAME" --single-branch https://github.com/kun111-web/search-agent.git .
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          test "$(git describe --exact-match --tags)" = "$GITHUB_REF_NAME"
       - uses: actions/checkout@v7
+        if: github.ref_type != 'tag'
         with:
           persist-credentials: false
       - name: Check the source and native host
@@ -126,3 +142,35 @@ jobs:
       - run: |
           test "$(uname -m)" = arm64
           python3 -B -u tests/macos/package.py --launch
+
+  checksums:
+    name: Validate release set and generate SHA-256
+    needs: [windows, macos, silicon]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+          path: dist/artifacts
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-checks
+          path: dist/verification
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-universal
+          path: dist/artifacts
+      - name: Cross-check the Windows payload, Universal 2 disk image and downloads
+        run: |
+          python3 -B tests/distribution.py dist/artifacts dist/verification/Search.Agent.Setup.exe.json --create
+          (cd dist/artifacts && sha256sum --strict -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checksums
+          path: dist/artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7

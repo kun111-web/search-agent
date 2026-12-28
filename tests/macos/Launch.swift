@@ -14,7 +14,13 @@ while Date() < limit {
             guard item[kCGWindowOwnerPID as String] as? pid_t == pid,
                   let bounds = item[kCGWindowBounds as String] as? [String: Double],
                   (bounds["Width"] ?? 0) > 740, (bounds["Height"] ?? 0) > 440 else { continue }
-            print("Production window presented after both panel handshakes")
+            #if arch(arm64)
+            let cpu = 0x0100000C  // CPU_TYPE_ARM64
+            #else
+            let cpu = 0x01000007  // CPU_TYPE_X86_64
+            #endif
+            guard app.executableArchitecture == cpu else { exit(3) }
+            print("Native production window after both panel handshakes, CPU type", cpu)
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
             exit(app.terminate() ? 0 : 2)
         }

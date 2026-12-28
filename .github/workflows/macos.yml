@@ -2,7 +2,7 @@ name: macOS
 on:
   push:
     branches: [main, feature/native-macos]
-    paths-ignore: [".github/workflows/windows-isolation.yml", "tests/desktop/hosted_smoke.py", "tests/desktop/setup_ui.py", ".github/workflows/distribution.yml", "installer/build.ps1", "xtask/**", "macos/build.py", "tests/macos/package.py", "tests/macos/Launch.swift", ".github/workflows/macos.yml"]
+    paths-ignore: ["tests/distribution.py", ".github/workflows/verify-download.yml", ".github/workflows/windows-isolation.yml", "tests/desktop/hosted_smoke.py", "tests/desktop/setup_ui.py", ".github/workflows/distribution.yml", "installer/build.ps1", "xtask/**", "macos/build.py", "tests/macos/package.py", "tests/macos/Launch.swift", ".github/workflows/macos.yml"]
   pull_request:
   workflow_dispatch:
 
