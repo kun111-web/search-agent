@@ -13,7 +13,10 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
     var title: String
     var url: String
     var ready = false
-    var loading = true
+    // A history traversal can change WebKit's URL before the navigation
+    // delegate is called. Keep the toolbar busy across that interval.
+    private var pending = true
+    var loading: Bool { pending || web.isLoading }
     var epoch = 0
     var monitoring: String?
     var returning = false
@@ -57,6 +60,12 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
             web.observe(\.url, options: [.new]) { [weak self] _, _ in
                 DispatchQueue.main.async { self?.metadata() }
             },
+            web.observe(\.isLoading, options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.async {
+                    self?.metadata()
+                    self?.desktop?.changed(false)
+                }
+            },
             web.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
                 DispatchQueue.main.async { self?.desktop?.changed(false) }
             },
@@ -98,7 +107,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func metadata() {
-        guard let desktop, ready || committed else { return }
+        guard let desktop, ready || committed, !ready || !web.isLoading else { return }
         let raw = web.url?.absoluteString ?? ""
         let next = webpage(raw) ? raw : ""
         let label = String((web.title ?? "").prefix(512))
@@ -136,7 +145,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
         committed = false
         epoch += 1
         ready = false
-        loading = true
+        pending = true
         closeWhenIdle = false
         desktop?.changed(false)
         return true
@@ -158,7 +167,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard nav === navigation else { return }
         previous = nil
         ready = true
-        loading = false
+        pending = false
         metadata()
         desktop?.changed(true)
         releaseWaiters(true)
@@ -176,7 +185,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
         let code = (error as NSError).code
         if let previous, !committed { (url,title) = previous }
         previous = nil
-        loading = false
+        pending = false
         ready = web.url != nil && !paused
         // Converting the navigation to WKDownload interrupts the load while
         // the original document remains usable.
@@ -192,7 +201,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
         epoch += 1
         frames.reset()
         ready = false
-        loading = false
+        pending = false
         releaseWaiters(false)
         let now = ProcessInfo.processInfo.systemUptime
         crashes = crashes.filter { now - $0 < 60 } + [now]

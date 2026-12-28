@@ -23,7 +23,7 @@ extension Desktop {
         case "orb:minimize": orb.show(); done(success)
         case "data:open", "data:backups":
             let url = support.appendingPathComponent(cmd == "data:open" ? "Search Agent" : "Search Agent Backups")
-            DispatchQueue.global(qos:.utility).async {
+            DispatchQueue.global(qos:.utility).async { [weak self] in
                 let opened: Bool
                 do {
                     try FileManager.default.createDirectory(at:url,withIntermediateDirectories:true,

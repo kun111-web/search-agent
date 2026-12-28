@@ -72,7 +72,7 @@ final class Scenario {
     func begin(_ desktop: Desktop) {
         self.desktop = desktop
         reply(["ready":true, "cpu":NSRunningApplication.current.executableArchitecture])
-        DispatchQueue.global(qos:.utility).async {
+        DispatchQueue.global(qos:.utility).async { [weak self] in
             while let line = readLine() {
                 DispatchQueue.main.async { [weak self] in self?.execute(line) }
             }
@@ -132,6 +132,9 @@ final class Scenario {
         switch op {
         case "state":
             var state = app.state
+            state["webLoading"] = app.active?.web.isLoading
+            state["documentReady"] = app.active?.ready
+            state["epoch"] = app.active?.epoch
             state["width"] = app.active?.web.frame.width
             state["zoom"] = app.active?.web.pageZoom
             state["shown"] = app.window.isVisible

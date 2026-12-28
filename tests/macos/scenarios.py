@@ -105,14 +105,30 @@ def browser(temp, site):
         isolated = "typeof window.browser==='undefined' && !window.webkit?.messageHandlers?.workbench && " \
                    "!window.webkit?.messageHandlers?.readableFrame && !window.__receiveNative"
         assert app.js(isolated, first)
+        def loaded(path, action, hits=1):
+            def complete():
+                state = app.state()
+                return (state["displayUrl"] == site.url + path and not state["loading"]
+                        and state["documentReady"] and not state["webLoading"]
+                        and site.hits.count(path) >= hits
+                        and app.js("document.readyState==='complete'&&location.pathname===" + json.dumps(path), first))
+            try:
+                wait(complete, action)
+            except AssertionError:
+                state = app.state()
+                print("History check", action, "hits", site.hits.count(path), "expected", hits,
+                      {k:state[k] for k in ("loading","documentReady","webLoading","epoch","canGoBack","canGoForward")})
+                raise
+
         app.click("#jump", first)
-        wait(lambda: app.state()["displayUrl"].endswith("/more"), "link navigation")
+        loaded("/more", "link navigation")
         app.call("menu", "nav:back")
-        wait(lambda: app.state()["displayUrl"].endswith("/a") and not app.state()["loading"], "back")
+        loaded("/a", "back")
         app.call("menu", "nav:forward")
-        wait(lambda: app.state()["displayUrl"].endswith("/more") and not app.state()["loading"], "forward")
+        loaded("/more", "forward")
+        expected = site.hits.count("/more") + 1
         app.call("menu", "nav:reload")
-        wait(lambda: site.hits.count("/more") >= 2 and not app.state()["loading"], "reload")
+        loaded("/more", "reload", expected)
         app.api("zoomIn", name="toolbar")
         assert app.state()["zoom"] > 1
         app.api("resetZoom", name="toolbar")

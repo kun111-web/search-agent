@@ -445,7 +445,7 @@ final class Downloads: NSObject, WKDownloadDelegate {
         }
         let stage = DownloadStage(directory: directory, suggested: suggestedFilename, mime: mime, origin: response.url)
         job.stage = stage
-        io.async {
+        io.async { [weak self, weak job] in
             let ready = (try? stage.prepare()) != nil
             DispatchQueue.main.async { [weak self, weak job] in
                 guard let self, let job, !stage.cancellation.isCancelled else {
@@ -490,7 +490,7 @@ final class Downloads: NSObject, WKDownloadDelegate {
 
     private func publish(_ job: Job, pdf: Data? = nil) {
         guard let stage = job.stage else { stop(job, error: .write); return }
-        io.async {
+        io.async { [weak self, weak job] in
             let result = Result {
                 if pdf != nil { try stage.prepare() }
                 return try stage.publish(pdf: pdf)
@@ -554,7 +554,7 @@ final class Downloads: NSObject, WKDownloadDelegate {
             if choice == .alertSecondButtonReturn {
                 NSWorkspace.shared.activateFileViewerSelecting([file])
             } else if choice == .alertThirdButtonReturn {
-                self.io.async {
+                self.io.async { [weak self] in
                     let checked = (try? stage.checkForOpening(file)) != nil
                     DispatchQueue.main.async { [weak self] in
                         guard let self, !self.closed else { return }
@@ -569,7 +569,7 @@ final class Downloads: NSObject, WKDownloadDelegate {
     func openFolder() {
         guard interactive, !closed else { return }
         let root = directory
-        io.async {
+        io.async { [weak self] in
             let ready = (try? DownloadStage.ensureRoot(root)) != nil
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.closed else { return }

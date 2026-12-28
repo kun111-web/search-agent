@@ -46,8 +46,8 @@ final class Core {
 
     func post(_ job: Object) {
         guard let handle else { return }
-        queue.async {
-            autoreleasepool {
+        queue.async { [weak self] in
+            autoreleasepool { [weak self] in
                 if JSONSerialization.isValidJSONObject(job),
                    let data = try? JSONSerialization.data(withJSONObject: job),
                    let json = String(data: data, encoding: .utf8), sa_post(handle.ptr, json) { return }
