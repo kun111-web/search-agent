@@ -47,11 +47,6 @@ def audit(app, version):
     assert "Signature=adhoc" in signing and "runtime" in signing
     binary = app / BINARY
     assert os.access(binary, os.X_OK)
-    body = binary.read_bytes()
-    for i, marker in enumerate((b"SEARCH_AGENT_QA_", b"MACOS_QA", b"search-agent.keychain",
-                                b"com.searchagent.desktop.qa", b"/Users/", b"/private/var/folders/",
-                                b"/Applications/Xcode", str(ROOT).encode(), b"node_modules/")):
-        assert marker not in body, f"Unexpected test or developer path marker {i}"
     assert set(output("lipo", "-archs", binary).split()) == {"arm64", "x86_64"}
     for cpu in ("arm64", "x86_64"):
         commands = output("otool", "-arch", cpu, "-l", binary)
@@ -65,6 +60,11 @@ def audit(app, version):
         assert any("WebKit.framework" in n for n in names) and any("AppKit.framework" in n for n in names)
         print(f"{cpu} minos=14.0 system dependencies={len(names)}")
     print(f"Search Agent {version} ({props['CFBundleVersion']}) ad hoc, runtime, executable SHA-256 {files[BINARY]}")
+    body = binary.read_bytes()
+    for i, marker in enumerate((b"SEARCH_AGENT_QA_", b"MACOS_QA", b"search-agent.keychain",
+                                b"com.searchagent.desktop.qa", b"/Users/", b"/private/var/folders/",
+                                b"/Applications/Xcode", str(ROOT).encode(), b"node_modules/")):
+        assert marker not in body, f"Unexpected test or developer path marker {i}"
     return files
 
 

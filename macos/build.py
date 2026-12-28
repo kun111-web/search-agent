@@ -36,7 +36,7 @@ def prepare(qa):
         raise SystemExit("Rust does not match this Mac. Install the native stable toolchain with rustup.")
     if sys.version_info < (3, 9):
         raise SystemExit("Python 3.9 or later is required. Install Xcode and its command line tools.")
-    for tool in ("swiftc", "lipo", "iconutil", "codesign", "hdiutil", "sips"):
+    for tool in ("swiftc", "lipo", "iconutil", "codesign", "hdiutil", "sips", "strip"):
         if not shutil.which(tool):
             raise SystemExit("Missing " + tool + ". Install Xcode and select its Developer directory using xcode-select.")
     sdk = output("xcrun", "--sdk", "macosx", "--show-sdk-version")
@@ -58,6 +58,16 @@ def prepare(qa):
     return version, cpus, Path(meta["target_directory"])
 
 
+def path_counts(file):
+    # Only expose counts and categories in diagnostics, never host path values.
+    body = file.read_bytes()
+    return {key: body.count(prefix) for key, prefix in {
+        "home":b"/Users/", "project":os.fsencode(ROOT),
+        "dependencies":b"/.cargo/", "toolchain":b"/.rustup/",
+        "temp":b"/private/var/folders/", "sdk":b"/Applications/Xcode",
+    }.items() if prefix in body}
+
+
 def compile_slice(temp, cpu, target_dir, qa):
     target = CHIPS[cpu]
     env = dict(os.environ, MACOSX_DEPLOYMENT_TARGET=MINIMUM)
@@ -77,6 +87,10 @@ def compile_slice(temp, cpu, target_dir, qa):
         raise SystemExit("Cargo did not produce the requested static library for " + target)
     sources = sorted(Path("macos").glob("*.swift"))
     options = ["-O", "-whole-module-optimization"]
+    if not qa:
+        # The final linker, not Cargo, emits the Mach-O. Remove its OSO paths
+        # and local symbols before signing the two slices together.
+        options.extend(["-Xlinker", "-S"])
     if qa:
         sources.append(Path("tests/macos/Scenario.swift"))
         options = ["-D", "MACOS_QA"]
@@ -85,6 +99,13 @@ def compile_slice(temp, cpu, target_dir, qa):
         "-parse-as-library", *options, *remap, "-import-objc-header", "macos/Core.h", *sources, library,
         "-framework", "Security", "-framework", "SystemConfiguration", "-framework", "CoreFoundation",
         "-framework", "CoreServices", "-liconv", "-lresolv", "-Xlinker", "-dead_strip", "-o", binary, env=env)
+    if not qa:
+        before = path_counts(binary)
+        run("xcrun", "strip", "-S", "-x", binary)
+        after = path_counts(binary)
+        print(f"{cpu} build path counts before strip={before}, after={after}", flush=True)
+        if after:
+            print("Rust archive path counts:", path_counts(library), flush=True)
     if output("lipo", "-archs", binary) != cpu:
         raise SystemExit("The Mach-O slice has an unexpected architecture")
     return binary
