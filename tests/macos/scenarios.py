@@ -78,6 +78,14 @@ def browser(temp, site):
         assert len(initial["tabs"]) == 1 and not initial["collectorOpen"]
         check_empty(app)
         assert not site.requests
+        # A valid local origin still needs the right role, main frame and arguments.
+        # The toolbar is never authorized to change settings or delete archives.
+        for channel, args in [("settings:save", [{"model":"blocked"}]), ("archive:clear", []),
+                              ("tabs:create", [1,2]), ("engine:reset", [])]:
+            request = json.dumps(dict(id=900001, channel=channel, args=args))
+            app.js("window.webkit.messageHandlers.workbench.postMessage(" + json.dumps(request) + ")", "toolbar")
+        check_empty(app)
+        assert len(app.state()["tabs"]) == 1 and app.state()["prompts"] == 0
         other = subprocess.run(app.args, env=app.env, input=b"", capture_output=True, timeout=20)
         assert other.returncode == 53 and b'"fatal":true' in other.stdout
         app.call("red")
