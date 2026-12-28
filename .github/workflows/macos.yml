@@ -14,9 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26
             cpu: arm64
-          - runner: macos-15-intel
+          - runner: macos-26-intel
             cpu: x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -35,3 +35,7 @@ jobs:
           rustup target list --installed
           xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos13.0" -parse-as-library tests/macos/Host.swift -o "$RUNNER_TEMP/check-webkit"
           "$RUNNER_TEMP/check-webkit"
+      - name: Exercise the native floating panel
+        run: |
+          xcrun swiftc -swift-version 5 -parse-as-library macos/Orb.swift tests/macos/OrbTests.swift -o "$RUNNER_TEMP/test-orb"
+          "$RUNNER_TEMP/test-orb"
