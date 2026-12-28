@@ -90,7 +90,7 @@ For Windows development, `cargo run --locked --bin search-agent` starts the desk
 
 ## Verification
 
-[Platform checks and known limits](docs/verification.md) · [Windows tests](https://github.com/kun111-web/search-agent/actions/workflows/test.yml) · [Native Mac tests](https://github.com/kun111-web/search-agent/actions/workflows/macos.yml) · [Distribution](https://github.com/kun111-web/search-agent/actions/workflows/distribution.yml)
+[Platform checks and known limits](docs/verification.md) · [Windows tests](https://github.com/kun111-web/search-agent/actions/workflows/test.yml) · [Manual Mac tests](https://github.com/kun111-web/search-agent/actions/workflows/macos.yml) · [Builds and two-chip tests](https://github.com/kun111-web/search-agent/actions/workflows/distribution.yml)
 
 On Windows, use Python 3.11 or newer in a separate environment and install 7-Zip. Run the package check after the build.
 

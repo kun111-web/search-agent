@@ -1,26 +1,36 @@
 name: macOS
 on:
-  push:
-    tags: ['v*']
-  pull_request:
+  workflow_call:
+    inputs:
+      cpu:
+        required: true
+        type: string
+      verify_image:
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      cpu:
+        description: Native Mac architecture
+        required: true
+        type: choice
+        options: [arm64, x86_64]
 
 permissions:
   contents: read
 
 jobs:
   native:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: xcode-27
-            cpu: arm64
-          - runner: macos-26-intel
-            cpu: x86_64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 34
+    name: Native ${{ inputs.cpu }}
+    # Use one Apple Silicon host for both the web tests and the copied DMG.
+    # Manual reruns can try other standard arm64 images during capacity shortages.
+    runs-on: >-
+      ${{ inputs.cpu == 'x86_64' && 'macos-26-intel' ||
+          github.run_attempt == '2' && 'macos-15' ||
+          github.run_attempt == '3' && 'xcode-27' || 'macos-26' }}
+    timeout-minutes: 40
     env:
+      EXPECTED_CPU: ${{ inputs.cpu }}
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
     steps:
@@ -29,7 +39,7 @@ jobs:
           persist-credentials: false
       - name: Check Swift application and AppKit delegate signatures
         run: |
-          test "$(uname -m)" = "${{ matrix.cpu }}"
+          test "$(uname -m)" = "$EXPECTED_CPU"
           sw_vers
           xcodebuild -version
           xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -typecheck -D MACOS_QA -import-objc-header macos/Core.h macos/*.swift tests/macos/Scenario.swift
@@ -74,3 +84,14 @@ jobs:
       - name: Test storage, temporary Keychain, collection and simulated model protocols
         if: ${{ !cancelled() }}
         run: cargo test --locked --features macos-qa -- --test-threads=1
+      - name: Fetch the Universal 2 image produced by the Intel build
+        if: ${{ !cancelled() && inputs.verify_image }}
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-universal
+          path: dist/artifacts
+      - name: Verify the mounted image and launch the copied app on Apple Silicon
+        if: ${{ !cancelled() && inputs.verify_image }}
+        run: |
+          test "$(uname -m)" = arm64
+          python3 -B -u tests/macos/package.py --launch

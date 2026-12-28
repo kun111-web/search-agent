@@ -4,7 +4,7 @@ The [release](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0-rc.
 
 ## What the tests cover
 
-Each result applies to the specific checks listed. Partial means that a separate user or hardware check is still open. The [Windows checks](https://github.com/kun111-web/search-agent/actions/workflows/test.yml), [native Mac checks](https://github.com/kun111-web/search-agent/actions/workflows/macos.yml) and [distribution checks](https://github.com/kun111-web/search-agent/actions/workflows/distribution.yml) record the revision, platform and outcome separately.
+Each result applies to the specific checks listed. Partial means that a separate user or hardware check is still open. The [required Windows checks](https://github.com/kun111-web/search-agent/actions/workflows/test.yml) run independently. The [distribution workflow](https://github.com/kun111-web/search-agent/actions/workflows/distribution.yml) builds on both platforms and calls the [native Mac tests](../.github/workflows/macos.yml) for each chip. It requires the full test suite and both image launches before generating checksums.
 
 | Windows behavior | Mac implementation | How to reproduce | Result |
 | --- | --- | --- | --- |
@@ -35,6 +35,8 @@ Follow the [build and test instructions](../README.md#verification). To select i
 ```sh
 python3 -B -u tests/macos/scenarios.py browser flow storage navigation redirect refresh
 ```
+
+The Apple Silicon job runs the native scenarios and checks the Intel-built disk image on one standard hosted Mac. If no machine was assigned, rerun the affected job. The first attempt uses macOS 26, the second uses macOS 15 and the third uses Xcode 27. Each attempt checks the native CPU. A standalone [Mac test run](https://github.com/kun111-web/search-agent/actions/workflows/macos.yml) can exercise the QA app without the distribution build.
 
 The [test-only host](../tests/macos/Scenario.swift) uses a temporary profile, a named WebKit store, an isolated pasteboard and deterministic responses for file and confirmation dialogs. The release has no test driver. The [package audit](../tests/macos/package.py) checks the contents, two Mach-O slices, dependencies, minimum OS, signature and absence of test or build paths. On a clean hosted Mac an external observer checks the running CPU type and waits for a normal application window after both local panels connect.
 

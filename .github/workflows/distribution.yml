@@ -126,26 +126,23 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  intel:
+    name: Intel
+    uses: ./.github/workflows/macos.yml
+    with:
+      cpu: x86_64
+
   silicon:
-    name: Verify DMG on Apple Silicon
+    name: Apple Silicon
     needs: macos
-    runs-on: xcode-27
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: macos-universal
-          path: dist/artifacts
-      - run: |
-          test "$(uname -m)" = arm64
-          python3 -B -u tests/macos/package.py --launch
+    uses: ./.github/workflows/macos.yml
+    with:
+      cpu: arm64
+      verify_image: true
 
   checksums:
     name: Validate release set and generate SHA-256
-    needs: [windows, macos, silicon]
+    needs: [windows, macos, intel, silicon]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
