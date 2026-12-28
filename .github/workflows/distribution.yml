@@ -1,0 +1,119 @@
+name: Distribution
+on:
+  push:
+    branches: [feature/native-macos]
+    tags: ['v*']
+    paths: ['.github/workflows/distribution.yml', 'installer/build.ps1', 'macos/build.py', 'tests/macos/package.py', 'tests/macos/Launch.swift']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Check source and prepare the Windows build tools
+        shell: pwsh
+        run: |
+          if (git status --porcelain --untracked-files=all) { throw 'The checkout is not clean' }
+          git log -1 --format='%H %s'
+          $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq 'search-agent' | Select-Object -ExpandProperty version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and "v$version" -ne $env:GITHUB_REF_NAME) { throw 'Tag mismatch' }
+          $nsis = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'NSIS\makensis.exe'
+          if (!(Test-Path -LiteralPath $nsis)) { choco install nsis --yes --no-progress }
+          if (!(Test-Path -LiteralPath $nsis)) { throw 'Missing NSIS' }
+          python -m pip install --disable-pip-version-check -r tests/desktop/requirements.txt
+      - name: Build the Windows setup and portable executable
+        run: cargo xtask dist
+      - name: Check the installer, empty defaults and protected app launches
+        shell: pwsh
+        run: |
+          $runtime = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft\EdgeWebView\Application'
+          if (!(Test-Path "$runtime\*\msedgewebview2.exe")) {
+            $bootstrap = Resolve-Path target/MicrosoftEdgeWebview2Setup.exe
+            $sig = Get-AuthenticodeSignature -LiteralPath $bootstrap
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') {
+              throw 'Invalid Microsoft signature'
+            }
+            $install = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -PassThru -Wait -WindowStyle Hidden
+            if ($install.ExitCode) { throw 'WebView2 installation failed' }
+          }
+          python -B tests/package_verify.py
+      - name: Exercise Windows browser and collection
+        run: .\tests\desktop\run.ps1 -DebugBuild -Scenarios browser,flow
+      - name: Run Windows Rust tests
+        run: cargo test --locked -- --test-threads=1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: dist/artifacts/Search-Agent-*-Windows-x64-*.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-checks
+          path: target/Search.Agent.Setup.exe.json
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macOS Universal 2
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the source and native host
+        run: |
+          test -z "$(git status --porcelain --untracked-files=all)"
+          git log -1 --format='%H %s'
+          test "$(uname -m)" = x86_64
+          sw_vers
+          xcodebuild -version
+          xcrun swiftc --version
+          rustc -Vv
+          version=$(python3 -c 'import json,subprocess;print(next(p["version"] for p in json.loads(subprocess.check_output(["cargo","metadata","--no-deps","--locked","--format-version","1"]))["packages"] if p["name"]=="search-agent"))')
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+      - name: Build Universal 2 app and DMG
+        run: cargo xtask dist
+      - name: Verify the mounted image and launch the copied app on Intel
+        run: python3 -B -u tests/macos/package.py --launch
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-universal
+          path: dist/artifacts/Search-Agent-*-macOS-Universal.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  silicon:
+    name: Verify DMG on Apple Silicon
+    needs: macos
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-universal
+          path: dist/artifacts
+      - run: |
+          test "$(uname -m)" = arm64
+          python3 -B -u tests/macos/package.py --launch

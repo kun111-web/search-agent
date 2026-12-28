@@ -20,8 +20,8 @@ fn run() -> Result<(), String> {
         }
         ("windows", _) => return Err("Windows packaging requires x64 Windows and x86_64-pc-windows-msvc. Use rustup default stable-x86_64-pc-windows-msvc on a native x64 machine.".into()),
         ("macos", "aarch64" | "x86_64") => {
-            let mut cmd = Command::new("/bin/bash");
-            cmd.arg("macos/build.sh");
+            let mut cmd = Command::new("/usr/bin/xcrun");
+            cmd.args(["python3", "-B", "macos/build.py"]);
             (cmd, "Install Xcode with its macOS SDK, then install stable Rust with rustup for both Apple targets.")
         }
         _ => return Err(format!("Unsupported host {platform}/{cpu}. Run cargo xtask dist on macOS (Apple Silicon or Intel) or Windows x64.")),

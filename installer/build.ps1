@@ -6,7 +6,9 @@ param(
 $ErrorActionPreference = 'Stop'
 # A Windows PowerShell child may inherit a PSModulePath for PowerShell 7.
 # Use the matching built-in module to check Microsoft's Authenticode signature.
-Import-Module -Name (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security') -Scope Local
+foreach ($builtin in @('Security', 'Utility', 'Management')) {
+    Import-Module -Name (Join-Path $PSHOME "Modules\Microsoft.PowerShell.$builtin") -Scope Local
+}
 $root = Split-Path -Parent $PSScriptRoot
 if (!$MakeNsis) {
     $MakeNsis = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'NSIS\makensis.exe'
@@ -119,6 +121,13 @@ try {
         $standalone = Join-Path $output 'Search.Agent.exe'
         Copy-Item -LiteralPath $app -Destination $standalone -Force
         if ((Get-SetupDigest $standalone) -ne $env:SEARCH_AGENT_PAYLOAD_SHA256) { throw 'Standalone copy mismatch.' }
+        $public = Join-Path $root 'dist\artifacts'
+        New-Item -ItemType Directory -Path $public -Force | Out-Null
+        foreach ($part in @(@($artifact, 'Setup'), @($standalone, 'Portable'))) {
+            $dest = Join-Path $public "Search-Agent-$version-Windows-x64-$($part[1]).exe"
+            Copy-Item -LiteralPath $part[0] -Destination $dest -Force
+            if ((Get-SetupDigest $dest) -ne (Get-SetupDigest $part[0])) { throw 'Release file mismatch.' }
+        }
         $record = [ordered]@{
             version = $version; kind = $env:SEARCH_AGENT_RUNTIME_KIND; fresh = $true
             package = Get-SetupDigest $artifact
