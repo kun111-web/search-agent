@@ -88,15 +88,13 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func home() {
         resetFailures()
-        ready = false
-        web.loadHTMLString(query("html","newtab")!, baseURL: nil)
+        begin(web.loadHTMLString(query("html","newtab")!, baseURL: nil))
     }
 
     @discardableResult
     func load(_ address: String) -> Bool {
         guard webpage(address), let target = URL(string: address) else { return false }
-        ready = false
-        return web.load(URLRequest(url: target)) != nil
+        return begin(web.load(URLRequest(url: target)))
     }
 
     private func metadata() {
@@ -106,7 +104,9 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
         let label = String((web.title ?? "").prefix(512))
         let newTitle = label.isEmpty ? (next.isEmpty ? "新标签页" : next) : label
         guard next != url || newTitle != title else { return }
-        if next != url { epoch += 1 }
+        // A new document already advanced the epoch at provisional start.
+        // Only a same-document URL change needs another generation here.
+        if ready && next != url { epoch += 1 }
         url = next
         title = newTitle
         desktop.changed(true)
@@ -119,14 +119,17 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
         paused = false
     }
 
-    func reload() {
-        ready = false
-        if web.reload() == nil {
-            if !load(url) { home() }
-        }
+    func reload(force: Bool = false) {
+        let nav = force ? web.reloadFromOrigin() : web.reload()
+        if !begin(nav) && !load(url) { home() }
     }
 
-    func webView(_ view: WKWebView, didStartProvisionalNavigation nav: WKNavigation!) {
+    // Register a native request synchronously so that a snapshot requested
+    // while loading belongs to this document, including its server redirects.
+    @discardableResult
+    private func begin(_ nav: WKNavigation?) -> Bool {
+        guard let nav else { return false }
+        if nav === navigation { return true }
         retry?.cancel()
         if previous == nil { previous = (url,title) }
         navigation = nav
@@ -136,6 +139,11 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate {
         loading = true
         closeWhenIdle = false
         desktop?.changed(false)
+        return true
+    }
+
+    func webView(_ view: WKWebView, didStartProvisionalNavigation nav: WKNavigation!) {
+        begin(nav)
     }
 
     func webView(_ view: WKWebView, didCommit nav: WKNavigation!) {

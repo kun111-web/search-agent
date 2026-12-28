@@ -42,7 +42,8 @@ final class Scenario {
     }
 
     func fail(_ message: String) -> Never {
-        reply(["fatal":true])
+        reply(["fatal":true, "toolbar":Desktop.current?.toolbar?.diagnostics ?? [:],
+               "collector":Desktop.current?.collector?.diagnostics ?? [:]])
         exit(53)
     }
 

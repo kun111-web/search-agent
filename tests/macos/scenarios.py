@@ -144,6 +144,8 @@ def browser(temp, site):
 
 def dual(app, site):
     a = app.tab(site.url + "/a?extra")
+    assert app.js("(()=>{const w=document.querySelector('#frame').contentWindow;"
+                  "return !w.browser&&!w.webkit?.messageHandlers?.workbench&&!w.webkit?.messageHandlers?.readableFrame})()", a)
     b = app.tab(site.url + "/b?shadow", True)
     app.check("document.querySelectorAll('#tab-picks input').length===2")
     assert app.js("(()=>{document.querySelectorAll('#tab-picks input:not(:checked)').forEach(o=>o.click());"
@@ -311,6 +313,118 @@ def storage(temp, site):
     print("PASS passthrough, paging, exports, deletes, backup, key clear, protective backup and restore")
 
 
+def navigation(temp, site):
+    def later(request):
+        time.sleep(1.1)
+        request.send('<meta charset="utf-8"><title>慢页面</title><p>只属于新文档的正文</p>')
+    site.documents["/wait"] = later
+    body = "长篇正文甲乙丙丁" * 3700 + "正文末尾独立标识"
+    site.documents["/article"] = lambda req: req.send("<title>长文</title><main><p>" + body + "</p></main>")
+    with App(temp) as app:
+        def slow():
+            app.js("(()=>{document.querySelector('#url').value=" + json.dumps(site.url + "/wait") +
+                   ";document.querySelector('#omnibox').requestSubmit();return true})()", "toolbar")
+            wait(lambda: app.state()["loading"], "provisional navigation")
+            app.check("progressEl.classList.contains('navigating')&&!progressEl.hidden", "toolbar")
+        app.tab(site.url + "/a")
+        slow()
+        app.click("#collect", "toolbar")
+        app.check("el('snapshot-body').textContent.includes('只属于新文档')")
+        assert site.url + "/wait" in app.js("el('snapshot-meta').textContent")
+        app.tab(site.url + "/a")
+        slow()
+        app.js("(()=>{window.lastCapture='';window.browser.collect().then(()=>lastCapture='ok',"
+               "()=>lastCapture='cancelled');return true})()", "toolbar")
+        app.tab(site.url + "/b")
+        app.check("lastCapture==='cancelled'", "toolbar")
+        assert app.js("el('snapshot-body').textContent.includes('只属于新文档')")
+        tab = app.tab(site.url + "/article")
+        app.click("#collect", "toolbar")
+        app.check("el('snapshot-body').textContent.length===6000")
+        app.click("#copy-snapshot")
+        wait(lambda: app.state()["clipboard"] == body, "full text copy")
+        assert app.api("startCollect", "原文", [tab])["ok"]
+        app.check("rawTotal===1", seconds=35)
+        app.api("startFilter", "原文")
+        wait(lambda: len(records(app.profile / "archive")) == 1, "long document")
+        assert records(app.profile / "pool")[0]["text"] == body
+        row = records(app.profile / "archive")[0]
+        assert row["raw"] == body and row["summary"] == body
+        # Simulate a process interruption only in the privately launched QA app.
+        app.kill()
+    with App(temp) as app:
+        assert app.api("dataStatus")["archiveCount"] == 1
+        assert records(app.profile / "archive")[0]["raw"] == body
+        assert not site.requests
+    print("PASS pending snapshot, superseded load, full text and abrupt QA exit")
+
+
+def redirect(temp, site):
+    diverted = False
+
+    def origin(request):
+        if diverted:
+            return request.send("", status=302, headers={"Location":"/signin"})
+        request.send(FEED.replace("__TITLE__", "原页面").replace("__LABEL__", json.dumps("原页面")))
+    site.documents["/origin"] = origin
+    site.documents["/signin"] = lambda req: req.send(
+        FEED.replace("__TITLE__", "登录提示").replace("__LABEL__", json.dumps("严禁入库")))
+    with App(temp) as app:
+        a = app.tab(site.url + "/origin")
+        b = app.tab(site.url + "/b", True)
+        app.call("menu", "collector:toggle")
+        assert app.api("startCollect", "原文", [a,b])["ok"]
+        app.check("rawTotal===6")
+        diverted = True
+        app.js("setTimeout(()=>location.assign('/signin'),50)", a)
+        app.check("steps.some(e=>e.result.includes('暂停读取'))")
+        assert app.js("document.title", a) == "登录提示"
+        assert app.js("addItem('第二来源继续采集')", b)
+        app.check("rawTotal===7")
+        app.api("startFilter", "原文")
+        wait(lambda: len(records(app.profile / "archive")) == 7, "second source active")
+        time.sleep(3)
+        assert site.hits.count("/origin") == 2 and app.js("rawTotal===7")
+        diverted = False
+        app.js("setTimeout(()=>location.assign('/origin'),50)", a)
+        wait(lambda: site.hits.count("/origin") == 3 and not app.state()["tabs"][0]["loading"], "reconnect")
+        app.check("document.title==='原页面'", a)
+        assert app.js("addItem('重新进入原文')", a)
+        app.check("rawTotal===8")
+        wait(lambda: len(records(app.profile / "archive")) == 8, "reconnected archive")
+        for where in ("archive","pool"):
+            rows = records(app.profile / where)
+            content = json.dumps(rows, ensure_ascii=False)
+            assert len(rows) == 8 and "严禁入库" not in content
+            assert "第二来源继续采集" in content and "重新进入原文" in content
+    print("PASS 302 sign-in, bounded return attempt, unaffected second source and reconnect")
+
+
+def refresh(temp, site):
+    feed = FEED.replace("__TITLE__", "更新页").replace("__LABEL__", json.dumps("更新页"))
+    refresh_page = feed.replace("</body>", "<button id=refresh onclick=\"addItem('刷新获得')\">刷新</button></body>")
+    site.documents["/stream"] = lambda req: req.send(refresh_page)
+    with App(temp) as app:
+        tab = app.tab(site.url + "/stream")
+        app.call("menu", "collector:toggle")
+        app.api("saveSettings", {"refreshSeconds":2})
+        assert app.api("startCollect", "更新", [tab])["ok"]
+        app.check("rawTotal===4", seconds=30)
+        assert site.hits.count("/stream") == 1
+        assert app.js("(()=>{history.pushState(null,'','?stream=2');addItem('路由更新');"
+                      "addItem('路由更新');return true})()", tab)
+        app.check("rawTotal===5")
+        app.api("stopCollect")
+        app.check("!collectRunning")
+        assert app.js("addItem('已停止')", tab)
+        app.api("startFilter", "更新")
+        wait(lambda: len(records(app.profile / "archive")) == 5, "SPA archive")
+        rows = json.dumps(records(app.profile / "pool"), ensure_ascii=False)
+        assert "已停止" not in rows and "刷新获得" in rows and "路由更新" in rows
+        assert len(records(app.profile / "pool")) == 5
+    print("PASS active refresh, SPA route, duplicate removal and stop")
+
+
 def run_case(case):
     with tempfile.TemporaryDirectory(prefix="native-test-") as path, Site() as site, Site() as other:
         temp = Path(path).resolve()
@@ -330,7 +444,7 @@ def run_case(case):
 
 
 if __name__ == "__main__":
-    cases = {fn.__name__:fn for fn in (browser, flow, storage)}
+    cases = {fn.__name__:fn for fn in (browser, flow, storage, navigation, redirect, refresh)}
     parser = argparse.ArgumentParser()
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()

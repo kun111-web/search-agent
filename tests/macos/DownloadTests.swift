@@ -159,12 +159,20 @@ private final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
             case "menu": downloads.request(web)
             default:
                 if name == "blob" {
-                    let ready = try await web.callAsyncJavaScript("""
-                        const blob = await (await fetch('/reader')).blob();
-                        document.getElementById('blob').href = URL.createObjectURL(blob);
-                        return true;
-                        """, arguments: [:], in: nil, in: .page)
-                    try check(ready as? Bool == true && events.isEmpty, "Fetch hijacked")
+                    // The overload with an optional completion block returns Void.
+                    // Await its explicit reply before checking that fetch stayed in the page.
+                    let ready: Bool = try await withCheckedThrowingContinuation { reply in
+                        web.callAsyncJavaScript("""
+                            const response = await fetch('/reader');
+                            if (!response.ok) return false;
+                            const blob = await response.blob();
+                            document.getElementById('blob').href = URL.createObjectURL(blob);
+                            return blob.size > 0;
+                            """, arguments: [:], in: nil, in: .page) { result in
+                            reply.resume(with: result.map { $0 as? Bool == true })
+                        }
+                    }
+                    try check(ready && events.isEmpty, "Fetch hijacked")
                 }
                 _ = try await web.evaluateJavaScript("document.getElementById('\(name)').click(); true")
             }

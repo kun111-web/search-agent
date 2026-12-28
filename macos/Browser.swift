@@ -119,7 +119,7 @@ extension Desktop {
             if tab.loading && web.isLoading { web.stopLoading() } else { tab.reload() }
         case "nav:force":
             tab.resetFailures()
-            if web.reloadFromOrigin() == nil { tab.reload() }
+            tab.reload(force:true)
         case "nav:zoom-in","nav:zoom-out","nav:zoom-reset":
             let step: CGFloat = command == "nav:zoom-in" ? 1 : -1
             web.pageZoom = command == "nav:zoom-reset" ? 1 : min(30,max(5,(web.pageZoom*10).rounded()+step))/10

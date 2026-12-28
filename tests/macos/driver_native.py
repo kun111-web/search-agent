@@ -84,6 +84,8 @@ class App:
             self.pending += part
         raw, self.pending = self.pending.split(b"\n", 1)
         data = json.loads(raw)
+        if "fatal" in data:
+            print("Panel initialization checks", data.get("toolbar"), data.get("collector"))
         if "fatal" in data or "error" in data:
             raise AssertionError("Native protocol error " + str(data.get("error", "startup")) +
                                  " line " + str(data.get("line", 0)))

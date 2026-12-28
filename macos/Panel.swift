@@ -13,6 +13,9 @@ final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private var allowedLoad = false
     private var failed = false
     private let origin: URL
+    #if MACOS_QA
+    private(set) var diagnostics = [String:Bool]()
+    #endif
 
     init(role: String, desktop: Desktop) {
         self.role = role
@@ -40,6 +43,10 @@ final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        #if MACOS_QA
+        diagnostics["actionURL"] = action.request.url == origin
+        diagnostics["actionMain"] = action.targetFrame?.isMainFrame == true
+        #endif
         guard view === web, !allowedLoad, action.targetFrame?.isMainFrame == true,
               action.request.url == origin else { decisionHandler(.cancel); return }
         allowedLoad = true
@@ -52,10 +59,16 @@ final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             return
         }
         committed = true
+        #if MACOS_QA
+        diagnostics["commit"] = true
+        #endif
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard committed && navigation === initial else { fail(); return }
+        #if MACOS_QA
+        diagnostics["finished"] = true
+        #endif
         desktop?.panelLoaded(self)
     }
 
@@ -73,6 +86,11 @@ final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        #if MACOS_QA
+        diagnostics["messageOrigin"] = message.frameInfo.securityOrigin.host == origin.host
+        diagnostics["messageURL"] = message.frameInfo.request.url == origin
+        diagnostics["messageMain"] = message.frameInfo.isMainFrame
+        #endif
         guard let desktop, committed, message.name == "workbench", message.webView === web,
               controller === web.configuration.userContentController,
               message.frameInfo.isMainFrame, message.frameInfo.request.url == origin, web.url == origin,
@@ -83,6 +101,9 @@ final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
               let request = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? Object,
               let id = request["id"] as? Int, let command = request["channel"] as? String,
               let args = request["args"] as? [Any] else { return }
+        #if MACOS_QA
+        if command == "browser:ready" { diagnostics["ready"] = true }
+        #endif
         desktop.invoke(self, command, args, prompt) { [weak self] response in
             var body: Object = ["id":id]
             if let error = response["error"] as? String { body["error"] = error }
