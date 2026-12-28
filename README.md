@@ -1,49 +1,135 @@
 # Search Agent
 
-[![test](https://github.com/kun111-web/search-agent/actions/workflows/test.yml/badge.svg)](https://github.com/kun111-web/search-agent/actions/workflows/test.yml)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Windows tests](https://github.com/kun111-web/search-agent/actions/workflows/test.yml/badge.svg)](https://github.com/kun111-web/search-agent/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[**Release 0.4.0**](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0)
 
-[**v0.4.0-rc.1**](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0-rc.1) is a release candidate. Search Agent watches one or two browser tabs, filters new items and saves a daily archive. The interface is in Chinese.
+Search Agent is a desktop browser for Windows and Mac. Open several tabs, pick **up to two pages to watch at once** and keep browsing while new items arrive. Read the originals, ask a model to filter them, or follow unread results in a floating window. Search Agent saves results by day on your computer.
+
+The app has a **Chinese interface**. This guide pairs English instructions with the labels you will see on screen. You can collect and archive text without an API key.
+
+[Quick start](#quick-start) · [Screen guide](#screen-guide) · [Shortcuts](#shortcuts) · [What can affect results](#what-can-affect-results) · [Data and backups](#data-and-backups) · [Build](#build-from-source)
 
 ## Windows x64
 
-- **[Download Setup.exe](https://github.com/kun111-web/search-agent/releases/download/v0.4.0-rc.1/Search-Agent-0.4.0-rc.1-Windows-x64-Setup.exe)** · Recommended for Windows 10 and 11 x64. Run it to install **Search Agent Rust** for your account. Setup can fetch Microsoft's WebView2 Runtime if it is missing.
-- [Download Portable.exe](https://github.com/kun111-web/search-agent/releases/download/v0.4.0-rc.1/Search-Agent-0.4.0-rc.1-Windows-x64-Portable.exe) · Run without installing. Requires the WebView2 Runtime. It shares the installed application's Windows profile.
+- **[Download the Windows installer](https://github.com/kun111-web/search-agent/releases/download/v0.4.0/Search-Agent-0.4.0-Windows-x64-Setup.exe)** · Recommended for Windows 10 or 11 x64. Run Setup to install **Search Agent Rust** for your account. Setup can download Microsoft's WebView2 Runtime if needed.
+- [Download the portable app](https://github.com/kun111-web/search-agent/releases/download/v0.4.0/Search-Agent-0.4.0-Windows-x64-Portable.exe) · Run the EXE without installing. It requires WebView2 and uses the same local profile as the installed app. Back up your data before switching versions.
 
-Both Windows downloads are unsigned. [The earlier Windows candidate](https://github.com/kun111-web/search-agent/releases/tag/v0.3.0-rc.2) remains available.
+Both Windows executables are unsigned. Windows or your organization's security policy may warn you or prevent them from running.
 
 ## macOS
 
-- **[Download Universal 2.dmg](https://github.com/kun111-web/search-agent/releases/download/v0.4.0-rc.1/Search-Agent-0.4.0-rc.1-macOS-Universal.dmg)** · macOS 14 Sonoma or later on Apple Silicon and Intel. Open the disk image, drag **Search Agent** to **Applications**, eject the image and launch the copy in Applications.
+- **[Download the Mac disk image (Universal 2)](https://github.com/kun111-web/search-agent/releases/download/v0.4.0/Search-Agent-0.4.0-macOS-Universal.dmg)** · For Apple Silicon or Intel running macOS 14 Sonoma or later. Open the DMG, drag **Search Agent** to **Applications**, eject the disk image and launch the copy in Applications.
 
-The Mac app has an ad hoc signature. It has no Developer ID signature or Apple notarization. Gatekeeper can block the first launch. If you trust the source and have verified the checksum, follow [Apple's instructions for this app](https://support.apple.com/en-us/102445) in **System Settings → Privacy & Security**. Managed Macs may prevent this. Keep system protections enabled.
+The Mac app has an **ad hoc signature**. It has no Developer ID signature or Apple notarization. Gatekeeper may block the first launch. If you trust the source and have verified the file, follow [Apple's instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**. Managed Macs may restrict this option. Keep system protections enabled.
 
-[SHA256SUMS.txt](https://github.com/kun111-web/search-agent/releases/download/v0.4.0-rc.1/SHA256SUMS.txt) lists all three downloads. Compare your file using `Get-FileHash -Algorithm SHA256` in PowerShell or `shasum -a 256` on macOS. GitHub's **Source code** archives are for developers.
+[Download SHA256SUMS.txt](https://github.com/kun111-web/search-agent/releases/download/v0.4.0/SHA256SUMS.txt) to verify any of these three files. Compare the matching line with the output of `Get-FileHash -Algorithm SHA256 <file>` in PowerShell or `shasum -a 256 <file>` on Mac. GitHub's **Source code** archives are for developers.
 
-## First collection
+## Quick start
 
-1. Open one or two pages in the built-in browser. Sign in there if necessary. Open **采集助手** from the toolbar, with `Ctrl+Shift+A` on Windows or `⌘⇧A` on Mac.
-2. In **设置**, optionally enter a primary provider's base URL, model name, API key and format. The fallback has its own settings. New profiles have **no preset sites, provider addresses, models or keys**.
-3. **测试连接** saves the form and sends test requests. Testing and filtering can incur charges. Review the destination before sending any page content. Without a configured provider the app can pass the original text through to the archive.
-4. Select the tabs and start collection. Enter what to keep and start filtering separately. Each source retains its most recent 300 items for re-screening. The cumulative count includes older arrivals. The raw pool retains collected content and the archive contains the selected results.
-5. Collapse the sidebar or use the floating orb to follow new results. Expand it to read, copy or mark results as read. Export a day or the whole archive as Markdown, CSV or JSON.
+Suppose you want to follow two project announcement pages and keep only changes that affect an upgrade.
 
-Each source retries independently. Use up to two default sites in **设置**. On reopening, saved web tabs take precedence. Website sessions belong to the built-in browser. They may expire, and some sites restrict embedded browsers.
+1. Open both pages in the built-in browser. Sign in there if needed.
+2. Choose **Collector (采集助手) → Workbench (工作台)**. Check the two tabs and click **Start collection (开始采集)**. The first section shows recent text and the collection log.
+3. To save the originals without a model, leave the provider settings empty and click **Start filtering (开始筛选)**. To filter by meaning, [configure a provider](#model-apis) first and enter a request such as *Keep release dates and breaking changes. Skip promotional posts.* Then start filtering.
+4. Check **Agent output (Agent 输出)** for results. Open **Database (数据库)** and expand today's date to read the saved items or export them.
+5. Use **Stop collection (停止采集)** to stop watching pages and **Stop filtering (停止筛选)** to stop processing items. Each has its own control.
 
-On Mac, use `⌘,` for settings, `⌘L` for the address bar, `⌘T` for a new tab, `⌘W` to close a tab, `⌘⇧C` to collect the current page, `⌘P` for PDF export and `⌘⇧B` for the orb. The red close button hides the window or shows the orb while tasks are active. Minimize keeps the app running. Use the Dock or `⌘1` to reopen and `⌘Q` to quit. Monitoring requires the app to be running and the Mac to be awake. A site can stop updating when hidden.
+> **Privacy and cost.** Collection itself does not call a model. With a model configured, filtering sends your instructions and collected text to the selected service. A fallback service may receive the same data. Filtering and connection tests can cost money. Check both destinations before using private pages.
+
+## Screen guide
+
+### Browser and toolbar
+
+The main window contains a tab strip, an address and search bar, and the current page. Use **+** to open a tab. The toolbar provides back, forward, reload, home and three actions.
+
+| Control | What it does |
+| --- | --- |
+| **Capture (采集)** | Take a one-time snapshot of the active page. Expand **Current page excerpt (当前页摘录)** to inspect the title, text and links. **Copy body (复制正文)** copies the text. |
+| **Collector (采集助手)** | Open or collapse the sidebar. It contains **Workbench**, **Database** and **Settings**. Collapsing it gives the page more space while active jobs continue. |
+| **Files (文件)** | Work with the current PDF, save a web page as a PDF or open the download folder. For a particular attachment, use the link's context menu or the website's own download button. |
+
+The browser remembers open web tabs, the selected tab and the sidebar. When there are no saved web tabs, it opens up to two default sites from Settings. A fresh profile has no default sites.
+
+### Workbench
+
+**Collection** follows changes in the selected web pages, tracks their sources and removes duplicates. New-tab screens and local files are excluded. Leave the selection empty to use the current page. To change sources, stop collection, pick the new tabs and start again. Keep the source tabs open. Switching to another tab is fine.
+
+**Agent output** shows the items that match your request. Review titles, summaries and match details by source, then use **Copy results (复制结果)**. Edit the request and click **Start filtering** again to re-screen recent items.
+
+| Number on screen | What it counts |
+| --- | --- |
+| Collected | Items seen during this run. The count can exceed 300 per source. |
+| Available for re-screening | The newest 300 items from each source in the current run, up to 600 in total. |
+| Archived | Results saved by day. With no usable provider, the original text passes through. |
+
+### Database
+
+Expand a date to browse saved results in pages. Each record can include a title, summary, original text, time, source and the instruction used to select it. Compare generated summaries with the originals before relying on them.
+
+- **Export (导出)** saves one day. **Export all (导出全部)** saves the whole archive. Choose Markdown for reading, CSV for a spreadsheet or JSON for further processing.
+- Delete an individual record or a whole day after confirmation. **Clear all (清空全部)** also removes the raw collection pool and cached filter decisions. Make a backup first.
+
+### Settings
+
+Open **Settings (设置)** in the sidebar to configure providers, manage stored keys, inspect the cache and open **Data and backups (数据与备份)**. You can also change how the collector runs.
+
+| Setting | Effect |
+| --- | --- |
+| Default sites | Save up to two web addresses with optional short names. Matching pages can be preselected when the app starts. |
+| Collection duration | Set a time limit in minutes. The default of `0` keeps collecting until stopped. |
+| Refresh after inactivity | The default threshold is 45 seconds. Live feeds can wait three times as long. The app may click a refresh control or reload the page. Set `0` to turn this off. |
+| Filter batch size | Send 1–32 items per batch, 8 by default. Larger batches can reduce request counts but take longer to return. |
+
+### Floating orb
+
+Click **Shrink to orb (缩为悬浮球)** to keep an eye on results while using another app. Drag the orb toward a screen edge. The indicators show collection and model status, and the badge counts unread results.
+
+- Click the **arrow** to expand the cards. Copy one item, selected text or all messages. Use **A－ / A＋** to change the text size and drag the corner to resize the panel.
+- **Mark read (已读)** clears the unread list. Saved records stay in the database.
+- Click the **orb itself** to return to the main window. Collapsing the cards leaves collection running.
+
+### Shortcuts
+
+| Action | Windows | Mac |
+| --- | --- | --- |
+| Focus address bar | `Ctrl+L` | `⌘L` |
+| New tab / close tab | `Ctrl+T` / `Ctrl+W` | `⌘T` / `⌘W` |
+| Reload / force reload | `Ctrl+R` / `Ctrl+Shift+R` | `⌘R` / `⌘⇧R` |
+| Show the collector | `Ctrl+Shift+A` | `⌘⇧A` (toggle) |
+| Capture the active page | `Ctrl+Shift+C` | `⌘⇧C` |
+| Switch to the orb | `Ctrl+Shift+M` | `⌘⇧B` |
+
+On Mac, use `⌘,` for Settings, `⌘P` for PDF export and `⌘⇧J` for the download folder. The red close button hides an idle window or shows the orb during active work. Minimizing leaves the app running. Click the Dock icon or use `⌘1` to return. Use `⌘Q` to quit.
 
 ## Model APIs
 
-Choose the format independently for each provider. Supply the base path (for example, ending in `/v1`) or a complete endpoint. The client avoids duplicating the endpoint suffix.
+In **Settings**, enter the **API Base URL**, **model name**, **API key** and **format** for each provider you want to use. The primary and fallback can use different formats. All addresses, names and keys start empty. Enter a base path such as one ending in `/v1` or the full endpoint. The client avoids adding the same suffix twice.
 
 | Format | Endpoint | Request | Result |
 | --- | --- | --- | --- |
 | Chat Completions | `/chat/completions` | `messages` | `choices[0].message.content` |
 | Responses | `/responses` | `instructions` and `input` with `store: false` | `output_text` in the response or in its output items |
 
-Each provider needs all three values before it can be used. The app caches filter decisions per model and retries the primary after a five-minute fallback cooldown. **导入 API 配置** previews settings from a trusted JSON file or the fixed data section of a legacy import script. It asks for confirmation and never runs the script. Importing or restoring settings does not initiate a connection test.
+- **Save (保存)** stores the settings. Leaving a key field blank keeps an existing key. Use the corresponding clear-key checkbox to remove it when saving.
+- **Test connection (测试连接)** saves the form and sends test requests. A provider needs a URL, model and key. If the primary service fails, the client can use the fallback and try the primary again after a five-minute cooldown.
+- **Import API settings (导入 API 配置)** previews data from a trusted JSON file or the fixed data section of a legacy script. The app asks for confirmation and never executes the script. Import and restore do not automatically test a connection.
+- **Clear filter cache (清空筛选缓存)** makes later filtering request new decisions. Cached results can save calls when the request, model and item match. Clear the cache if you change services but reuse a model name.
 
-## Local data and recovery
+## What can affect results
+
+| Symptom | What to check |
+| --- | --- |
+| A tab is open but no new items appear | Check that it is selected and signed in. Some sites block embedded sign-in, change their layout, load content only on scroll or pause updates in hidden tabs. Verify the page is actually changing. |
+| Monitoring pauses in the background | Keep the computer awake and the app running. Browser scheduling, site behavior and power settings can affect delivery. Closing a source tab ends monitoring for that source. |
+| Original text appears instead of a summary | Check that filtering has started and at least one provider has a complete configuration. Check the endpoint format, key, model availability, network and rate limits. |
+| Results arrive slowly or look incomplete | Inspect the collection log and filtering status separately. Smaller batches may respond sooner. Slow services, timeouts and retries can let new items arrive faster than the filter can process them. The live queue keeps up to 200 pending items per source. Re-screen recent items if needed. |
+| The wrong file is offered or a download fails | Return to the signed-in tab. Use the original attachment link when a viewer hides the URL or there are several attachments. Encrypted Office files are unsupported. File permissions, free disk space and the default viewer also matter. |
+| A key is unavailable after migration | Windows and Mac protect credentials differently. Re-enter the provider key on the destination system. Allow Keychain access only if you trust the application. |
+
+The [verification guide](docs/verification.md) and [release notes](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0) describe tested systems and remaining manual checks. Tests use local pages and simulated providers. Real accounts, physical multi-display setups, Chinese input methods and first-launch permissions can behave differently.
+
+## Data and backups
 
 | Purpose | Windows | macOS |
 | --- | --- | --- |
@@ -53,9 +139,9 @@ Each provider needs all three values before it can be used. The app caches filte
 | Downloads | Your Downloads folder under `Search Agent Rust` | Your Downloads folder under `Search Agent` |
 | Default installation | `%LOCALAPPDATA%\Programs\Search Agent Rust` | `/Applications/Search Agent.app` |
 
-The two editions share the business data format. Back up before making changes. In **设置** you can open the data and backup folders, make a backup and select a verified snapshot to restore. Restore verifies the selected backup and saves another snapshot first. Browser sessions and downloaded documents are separate. The application does not search other computers for data. Reinstalling or repairing Windows preserves the Rust profile and leaves earlier Electron data alone.
+In **Settings → Data and backups**, open the data folders, review a migration report or choose **Back up now (立即备份)**. To restore, select a snapshot and choose **Restore from backup (从备份恢复)**. The app verifies the snapshot, makes a protective backup and restarts after restoring. Website sessions and downloaded files are separate. Back up before an upgrade and sign in again if needed.
 
-Windows uses account-bound DPAPI. On Mac a Keychain key protects saved credentials with AES-256-GCM. Keychain access may require your consent. If access fails, the app does not save the new key in plaintext. A Windows DPAPI value on a Mac is preserved and needs a replacement key. Treat backups, configuration files and exported records as private.
+Both platforms share the business data format. Windows uses account-bound DPAPI. A Mac Keychain key protects saved credentials with AES-256-GCM. If Keychain access fails, the app does not fall back to saving the key in plaintext. Unreadable Windows DPAPI values are preserved on Mac. Keep backups, configuration files and exports private. Windows repair preserves the Rust profile and leaves earlier Electron data alone.
 
 ## Build from source
 
@@ -71,10 +157,10 @@ Clone the latest source on either system.
 git clone https://github.com/kun111-web/search-agent.git
 ```
 
-For this candidate, use the following clone command instead.
+To build the published release, clone its tag.
 
 ```sh
-git clone --branch v0.4.0-rc.1 --single-branch https://github.com/kun111-web/search-agent.git
+git clone --branch v0.4.0 --single-branch https://github.com/kun111-web/search-agent.git
 ```
 
 Build from that checkout on either system.
