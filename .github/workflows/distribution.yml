@@ -67,11 +67,11 @@ jobs:
       - name: Run Windows Rust tests
         if: ${{ !cancelled() }}
         run: cargo test --locked -- --test-threads=1
-      - name: Exercise fresh setup and repair on a private Windows desktop
+      - name: Exercise the isolated wizard for fresh setup and repair on the disposable VM
         shell: pwsh
         run: |
           .\installer\build.ps1 -Qa
-          python -B tests/desktop/setup_ui.py
+          python -B tests/desktop/setup_ui.py --hosted-runner
       - uses: actions/upload-artifact@v7
         with:
           name: windows-x64

@@ -1,4 +1,4 @@
-"""Exercise the Chinese NSIS wizard inside a private, non-input Win32 desktop.
+"""Exercise the Chinese NSIS wizard on an isolated Windows desktop.
 
 Only the installer compiled with -Qa, with its separately scoped Rust helper,
 can pass the case guard. No calls send input to the user's desktop.
@@ -8,6 +8,7 @@ from ctypes import wintypes as w
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tomllib
 from uuid import uuid4
@@ -17,6 +18,7 @@ import pywintypes
 import win32con
 import win32gui
 import win32process
+import win32service
 
 from driver import ROOT, save, sha256, wait
 from hidden_process import Desktop
@@ -43,7 +45,7 @@ def label(hwnd):
     return buf.value
 
 
-def wizard(root, setup, version, destination, repair):
+def wizard(root, setup, version, destination, repair, hosted):
     assert __debug__
     display="Search Agent Rust"
     package=BASE/"package"
@@ -52,11 +54,22 @@ def wizard(root, setup, version, destination, repair):
     assert sha256(setup)==(package/"isolated.sha256").read_text(encoding="ascii").strip()
     assert root.resolve(strict=True)==root and destination.is_relative_to(root)
     assert root.name.startswith("case-ui-") and root.parent==BASE
-    desk=Desktop(root.name+("-repair" if repair else "-fresh"))
     env=dict(os.environ,TEMP=str(root/"Temp"),TMP=str(root/"Temp"),LOCALAPPDATA=str(root/"Local"),
              APPDATA=str(root/"Roaming"),SEARCH_AGENT_SETUP_CASE=root.name)
     env.pop("SEARCH_AGENT_SETUP_FAULT",None)
-    proc=desk.launch([str(setup)],root,env)
+    if hosted:
+        # WebView2 on hosted Windows Server can reject a secondary desktop
+        # with ERROR_INVALID_WINDOW_HANDLE. Use the disposable VM's own
+        # desktop. All messages below are still scoped to the QA stub PID.
+        assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+        assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_OS") == "Windows"
+        assert Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True) == ROOT
+        handle=win32service.GetThreadDesktop(win32api.GetCurrentThreadId())
+        proc=subprocess.Popen([str(setup)],cwd=root,env=env,creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        desk=Desktop(root.name+("-repair" if repair else "-fresh"))
+        handle=desk.handle
+        proc=desk.launch([str(setup)],root,env)
     def elements():
         assert proc.poll() is None, proc.returncode
         rows=[]
@@ -67,7 +80,7 @@ def wizard(root, setup, version, destination, repair):
                     rows.append((hwnd,cls,win32gui.GetDlgCtrlID(hwnd),label(hwnd)))
             return True
         try:
-            for hwnd in desk.handle.EnumDesktopWindows():
+            for hwnd in handle.EnumDesktopWindows():
                 if win32process.GetWindowThreadProcessId(hwnd)[1]==proc.pid and win32gui.IsWindowVisible(hwnd):
                     add(hwnd)
                     win32gui.EnumChildWindows(hwnd,add,None)
@@ -113,7 +126,10 @@ def wizard(root, setup, version, destination, repair):
             finally:
                 # Only this script's private -Qa stub, never a dependent app.
                 if proc.poll() is None:
-                    win32api.TerminateProcess(proc.handle,3)
+                    if hosted:
+                        proc.terminate()
+                    else:
+                        win32api.TerminateProcess(proc.handle,3)
                     proc.wait(8)
         raise
 
@@ -135,10 +151,13 @@ def main():
     old.parent.mkdir()
     old.write_text("{}",encoding="utf-8")
     destination=folder/"中文 自选目录"/"Search Agent Rust"
-    data={"case":folder.name,"package":sha256(package),"version":version,"desktop":"off-input"}
+    hosted=sys.argv[1:]==["--hosted-runner"]
+    assert hosted or not sys.argv[1:]
+    data={"case":folder.name,"package":sha256(package),"version":version,
+          "desktop":"ephemeral-vm" if hosted else "off-input"}
     try:
         for mode in ("fresh","repair"):
-            data[mode]=wizard(folder,package,version,destination,mode=="repair")
+            data[mode]=wizard(folder,package,version,destination,mode=="repair",hosted)
             for p in [destination/"Search Agent.exe",destination/"Uninstall Search Agent.exe",
                       folder/"Desktop/Search Agent Rust.lnk",folder/"Menu/Search Agent Rust.lnk"]:
                 assert p.is_file() and p.stat().st_size>0 and p.resolve()==p
