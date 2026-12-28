@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-26
-            cpu: arm64
+          - runner: macos-15-intel
+            cpu: x86_64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 34
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,7 +26,13 @@ jobs:
       - name: Check Swift application and AppKit delegate signatures
         run: |
           test "$(uname -m)" = "${{ matrix.cpu }}"
-          xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -typecheck -import-objc-header macos/Core.h macos/*.swift
+          sw_vers
+          xcodebuild -version
+          xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -typecheck -D MACOS_QA -import-objc-header macos/Core.h macos/*.swift tests/macos/Scenario.swift
+      - name: Build a separate native QA app for this chip
+        run: python3 -B -u macos/build.py --qa
+      - name: Exercise browser, isolation, live collection, performance and restore
+        run: python3 -B -u tests/macos/scenarios.py
       - name: Check real frame scheduling and the native floating panel
         if: ${{ !cancelled() }}
         run: |
