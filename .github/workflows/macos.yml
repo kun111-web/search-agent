@@ -1,8 +1,7 @@
 name: macOS
 on:
   push:
-    branches: [main, feature/native-macos]
-    paths: ['macos/**', 'desktop/**', 'src/**', 'tests/engine_flow.rs', 'tests/macos/**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -15,6 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - runner: xcode-27
+            cpu: arm64
           - runner: macos-26-intel
             cpu: x86_64
     runs-on: ${{ matrix.runner }}
@@ -41,27 +42,27 @@ jobs:
         timeout-minutes: 6
         run: python3 -B -u tests/macos/scenarios.py browser
       - name: Collect, filter and measure idle, hidden, minimized and orb states
-        if: ${{ github.ref != 'refs/heads/feature/native-macos' && !cancelled() && steps.host.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
         timeout-minutes: 6
         run: python3 -B -u tests/macos/scenarios.py flow
       - name: Verify exports, backup and recovery
-        if: ${{ github.ref != 'refs/heads/feature/native-macos' && !cancelled() && steps.host.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
         timeout-minutes: 6
         run: python3 -B -u tests/macos/scenarios.py storage
       - name: Check pending navigation, long text and interrupted exit
-        if: ${{ github.ref != 'refs/heads/feature/native-macos' && !cancelled() && steps.host.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
         timeout-minutes: 6
         run: python3 -B -u tests/macos/scenarios.py navigation
       - name: Check redirect containment and independent sources
-        if: ${{ github.ref != 'refs/heads/feature/native-macos' && !cancelled() && steps.host.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
         timeout-minutes: 6
         run: python3 -B -u tests/macos/scenarios.py redirect
       - name: Check active refresh and SPA updates
-        if: ${{ github.ref != 'refs/heads/feature/native-macos' && !cancelled() && steps.host.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host.outcome == 'success' }}
         timeout-minutes: 6
         run: python3 -B -u tests/macos/scenarios.py refresh
       - name: Check real frame scheduling and the native floating panel
-        if: ${{ github.ref != 'refs/heads/feature/native-macos' && !cancelled() }}
+        if: ${{ !cancelled() }}
         run: |
           xcrun swiftc -swift-version 5 -parse-as-library tests/macos/Host.swift -o "$RUNNER_TEMP/check-webkit"
           "$RUNNER_TEMP/check-webkit"
@@ -71,5 +72,5 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -B tests/macos/download.py
       - name: Test storage, temporary Keychain, collection and simulated model protocols
-        if: ${{ github.ref != 'refs/heads/feature/native-macos' && !cancelled() }}
+        if: ${{ !cancelled() }}
         run: cargo test --locked --features macos-qa -- --test-threads=1

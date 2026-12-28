@@ -72,6 +72,17 @@ class Site:
             def log_message(self, *args):
                 pass
 
+            def handle_one_request(self):
+                # WebKit may close a speculative connection on quit before
+                # sending a request. Surface every reset during a real request.
+                self.raw_requestline = b""
+                try:
+                    super().handle_one_request()
+                except ConnectionResetError:
+                    if self.raw_requestline:
+                        raise
+                    self.close_connection = True
+
             def send(self, body, content_type="text/html; charset=utf-8", status=200, headers=None):
                 if isinstance(body, str):
                     body = body.encode()
