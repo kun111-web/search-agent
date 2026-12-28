@@ -1,6 +1,6 @@
 # Windows and macOS verification
 
-The [release](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0-rc.1) is a candidate. See the [download and setup guide](../README.md) for system requirements. The tests use generated data, local HTTP servers and simulated model responses. Please review a service's privacy policy and pricing before using a real key.
+See the [0.4.0 release](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0) for the builds and the [screen guide](../README.md#screen-guide) for controls. The [troubleshooting table](../README.md#what-can-affect-results) covers site compatibility, background updates, filtering and file access. The tests use generated data, local HTTP servers and simulated model responses. Please review a service's privacy policy and pricing before using a real key.
 
 ## What the tests cover
 
@@ -24,7 +24,7 @@ Each result applies to the specific checks listed. Partial means that a separate
 | Show a floating unread list, copy and mark read, move, snap, resize and change font | Floating NSPanel, screen-aware layout and persisted preferences | Run `flow` and [orb tests](../tests/macos/OrbTests.swift). Check real panels and simulated multi-display arrangements. | Partial. Live cards, isolated copy, preferences and simulated layout passed. Physical display changes remain untested. |
 | Export PDF and download authenticated attachments from a tab, menu or popup | Native WKDownload with the request context, document validation and a confirmation before opening | Run the [download fixture](../tests/macos/download.py). Inspect a cookie and referrer, POST, redirect, Blob, PDF, Office, duplicate names, wrong content, cancellation and shutdown. | Passed for the fixture. Choosing a default external viewer is a manual check. |
 | Minimize, bring back the workbench and quit safely | Red close hides an idle window or shows the active orb. Dock activation restores the window. Command-Q flushes state and exits. | Run `browser`, `flow` and the [mounted image check](../tests/macos/package.py). | Passed for red close, minimize, reopen and the termination path |
-| Installer, portable application and in-place repair | Universal 2 app copied from a disk image | Build with `cargo xtask dist` on each OS. Check the Windows payload and protected launches. On Mac use `lipo`, `otool` and `codesign`, then mount, copy, launch and quit twice. | Passed in development. See the tagged build linked in the [release notes](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0-rc.1) for the published files. |
+| Installer, portable application and in-place repair | Universal 2 app copied from a disk image | Build with `cargo xtask dist` on each OS. Check the Windows payload and protected launches. On Mac use `lipo`, `otool` and `codesign`, then mount, copy, launch and quit twice. | Passed on the development builds. The [release notes](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0) provide the tagged build results. |
 
 The Windows [wizard test](../tests/desktop/setup_ui.py) uses the dedicated QA installer, a private registry location and disposable directories. It runs on a separate off-input desktop locally. On a GitHub-hosted Windows VM it can use that VM's own desktop. The [production check](../tests/package_verify.py) only runs the guarded verification mode.
 
@@ -36,13 +36,13 @@ Follow the [build and test instructions](../README.md#verification). To select i
 python3 -B -u tests/macos/scenarios.py browser flow storage navigation redirect refresh
 ```
 
-The Apple Silicon job runs the native scenarios and checks the Intel-built disk image on one standard hosted Mac. If no machine was assigned, rerun the affected job. The first attempt uses macOS 26, the second uses macOS 15 and the third uses Xcode 27. Each attempt checks the native CPU. A standalone [Mac test run](https://github.com/kun111-web/search-agent/actions/workflows/macos.yml) can exercise the QA app without the distribution build.
+The Apple Silicon job runs the native scenarios and checks the Intel-built disk image on one standard hosted Mac. If no machine was assigned, rerun the affected job. The distribution workflow first requests the Xcode 27 image on Apple Silicon. If capacity runs out, the second attempt requests macOS 26 and the third requests macOS 15. Each attempt checks the native CPU. A standalone [Mac test run](https://github.com/kun111-web/search-agent/actions/workflows/macos.yml) can exercise the QA app without the distribution build.
 
 The [test-only host](../tests/macos/Scenario.swift) uses a temporary profile, a named WebKit store, an isolated pasteboard and deterministic responses for file and confirmation dialogs. The release has no test driver. The [package audit](../tests/macos/package.py) checks the contents, two Mach-O slices, dependencies, minimum OS, signature and absence of test or build paths. On a clean hosted Mac an external observer checks the running CPU type and waits for a normal application window after both local panels connect.
 
 ## Background activity
 
-These are development measurements from a native Intel QA build. The link above the table points to the job that recorded them. That job passed `flow` and exposed a separate history navigation failure. The [browser recheck](https://github.com/kun111-web/search-agent/actions/runs/52352627530/job/161923920558) checks a complete document after every history change and a new request after reload. The [release notes](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0-rc.1) link the measurements for the tagged code on both chips.
+These are development measurements from a native Intel QA build. The link above the table points to the job that recorded them. That job passed `flow` and exposed a separate history navigation failure. The [browser recheck](https://github.com/kun111-web/search-agent/actions/runs/52352627530/job/161923920558) checks a complete document after every history change and a new request after reload. The [release notes](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0) link the measurements for the tagged code on both chips.
 
 [x86_64 · macOS 26.7.3](https://github.com/kun111-web/search-agent/actions/runs/52349810924/job/161914263789)
 
@@ -60,5 +60,5 @@ The [sampler](../tests/macos/driver_native.py) records six one-second observatio
 
 - The input tests dispatch composition events in real views. Check a physical Chinese input method and shortcut conflicts on your own keyboard. Try dragging the orb between physical Retina and external displays while changing the Dock location.
 - Check any real site's sign-in policy and your own provider before relying on it. Tests make no calls to paid model services. Monitoring pauses when the Mac sleeps.
-- The minimum target is macOS 14 because the tab controller uses [WebKit’s inactive scheduling policy](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/API/Cocoa/WKPreferences.h#L72-L89). The [release notes](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0-rc.1) list the systems actually exercised. A deployment target alone cannot establish runtime coverage.
-- Apple Developer ID signing and notarization are unavailable for this candidate. Download quarantine, managed-device policy and personal Keychain consent depend on the user's Mac. Keep Gatekeeper enabled and see [Apple's guidance](https://support.apple.com/en-us/102445).
+- The minimum target is macOS 14 because the tab controller uses [WebKit’s inactive scheduling policy](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/API/Cocoa/WKPreferences.h#L72-L89). The [release notes](https://github.com/kun111-web/search-agent/releases/tag/v0.4.0) list the systems actually exercised. A deployment target alone cannot establish runtime coverage.
+- The Mac release uses an ad hoc signature and has no Apple Developer ID signature or notarization. Download quarantine, managed-device policy and personal Keychain consent depend on the user's Mac. Keep Gatekeeper enabled and see [Apple's guidance](https://support.apple.com/en-us/102445).
