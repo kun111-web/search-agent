@@ -7,6 +7,15 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     static func main() {
         let app = NSApplication.shared
+        #if MACOS_QA
+        if ProcessInfo.processInfo.environment["SEARCH_AGENT_QA_CLEANUP"] == "1" {
+            app.setActivationPolicy(.accessory)
+            let cleanup = Scenario()
+            DispatchQueue.main.async { cleanup.removeStore() }
+            withExtendedLifetime(cleanup) { app.run() }
+            return
+        }
+        #endif
         let desktop = Desktop()
         current = desktop
         app.delegate = desktop

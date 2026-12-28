@@ -1,7 +1,7 @@
 """Rendered macOS app scenarios with only loopback traffic and synthetic keys."""
 import argparse
 import json
-import platform
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,7 +10,7 @@ import time
 import traceback
 import uuid
 
-from driver_native import App, ROOT, wait
+from driver_native import APP, App, ROOT, wait
 
 sys.path.insert(0, str(ROOT / "tests/desktop"))
 from fixture import FEED, Site
@@ -437,10 +437,15 @@ def run_case(case):
         try:
             case(temp, site)
         finally:
-            if list(keys.glob("search-agent.keychain*")):
-                subprocess.run(["security", "delete-keychain", keys / "search-agent.keychain"],
-                               check=True, timeout=15)
-            subprocess.run([ROOT / "out/macos-qa/cleanup", temp], check=True, timeout=35)
+            try:
+                if list(keys.glob("search-agent.keychain*")):
+                    subprocess.run(["security", "delete-keychain", keys / "search-agent.keychain"],
+                                   check=True, timeout=15)
+            finally:
+                env = dict(os.environ, TMPDIR=str(temp.parent) + "/", SEARCH_AGENT_QA_KEYCHAIN_DIR=str(keys),
+                           SEARCH_AGENT_QA_CLEANUP="1")
+                subprocess.run([APP, temp, (temp / "id").read_text()], env=env, check=True,
+                               timeout=35, stderr=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":
@@ -448,8 +453,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
-    subprocess.run(["xcrun", "swiftc", "-target", platform.machine() + "-apple-macos14.0",
-                    "tests/macos/Cleanup.swift", "-o", "out/macos-qa/cleanup"], check=True)
     errors = 0
     for name in args.cases or cases:
         print("Running", name, flush=True)

@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-latest
-            cpu: arm64
+          - runner: macos-26-intel
+            cpu: x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 34
     steps:

@@ -39,7 +39,8 @@ class App:
         self.dir = temp
         self.profile = temp / "Search Agent"
         self.args = [APP, temp, (temp / "id").read_text()]
-        self.env = dict(os.environ, SEARCH_AGENT_QA_KEYCHAIN_DIR=str(temp / "keys"))
+        self.env = dict(os.environ, SEARCH_AGENT_QA_KEYCHAIN_DIR=str(temp / "keys"),
+                        TMPDIR=str(temp.parent) + "/")
         self.baseline = set(processes())
         self.proc = subprocess.Popen(self.args, env=self.env, stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)

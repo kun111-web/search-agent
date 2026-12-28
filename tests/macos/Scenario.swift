@@ -2,6 +2,7 @@
 // inherited pipes. A web page has no access to these operations.
 #if MACOS_QA
 import AppKit
+import Darwin
 import WebKit
 
 @MainActor
@@ -17,17 +18,41 @@ final class Scenario {
 
     init() {
         let args = CommandLine.arguments
-        let base = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL
+        // URL.standardizedFileURL may shorten /private/var to /var. Compare
+        // actual filesystem locations and pass a symlink-free root to Rust.
+        func absolute(_ name: String) -> String {
+            guard let resolved = realpath(name, nil) else { exit(50) }
+            defer { free(resolved) }
+            return String(cString: resolved)
+        }
         guard args.count == 3, let uuid = UUID(uuidString: args[2]),
               Bundle.main.bundleIdentifier == "com.searchagent.desktop.qa" else { exit(51) }
-        let folder = URL(fileURLWithPath: args[1], isDirectory: true).resolvingSymlinksInPath().standardizedFileURL
-        guard folder.deletingLastPathComponent().path == base.path,
-              folder.lastPathComponent.hasPrefix("native-test-"),
-              ProcessInfo.processInfo.environment["SEARCH_AGENT_QA_KEYCHAIN_DIR"] == folder.appendingPathComponent("keys").path,
-              (try? String(contentsOf: folder.appendingPathComponent("id"), encoding:.utf8)) == uuid.uuidString
-        else { exit(52) }
-        root = folder
+        let base = absolute(NSTemporaryDirectory())
+        let path = absolute(args[1])
+        guard (path as NSString).deletingLastPathComponent == base else { exit(52) }
+        guard (path as NSString).lastPathComponent.hasPrefix("native-test-") else { exit(58) }
+        guard let keys = ProcessInfo.processInfo.environment["SEARCH_AGENT_QA_KEYCHAIN_DIR"],
+              absolute(keys) == path + "/keys" else { exit(59) }
+        guard (try? String(contentsOfFile:path + "/id", encoding:.utf8)) == uuid.uuidString else { exit(60) }
+        root = URL(fileURLWithPath:path, isDirectory:true)
         dataID = uuid
+    }
+
+    // WebKit partitions named profiles by application. Run the cleanup pass
+    // under this same QA bundle ID after the last process has released the store.
+    func removeStore() {
+        board.releaseGlobally()
+        let id = dataID
+        DispatchQueue.main.asyncAfter(deadline:.now() + 25) { exit(55) }
+        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { ids in
+            guard ids.contains(id) else { exit(0) }
+            WKWebsiteDataStore.remove(forIdentifier:id) { error in
+                guard error == nil else { exit(56) }
+                WKWebsiteDataStore.fetchAllDataStoreIdentifiers { remaining in
+                    exit(remaining.contains(id) ? 57 : 0)
+                }
+            }
+        }
     }
 
     func begin(_ desktop: Desktop) {
