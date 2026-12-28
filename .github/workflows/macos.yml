@@ -14,30 +14,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-26-intel
-            cpu: x86_64
+          - runner: macos-26
+            cpu: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Check native toolchain, GUI and WebKit scheduling
+      - name: Check Swift application and AppKit delegate signatures
         run: |
           test "$(uname -m)" = "${{ matrix.cpu }}"
-          sw_vers
-          xcodebuild -version
-          xcrun --sdk macosx --show-sdk-version
-          swiftc -version
-          rustc -Vv
-          rustup target list --installed
-          xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos13.0" -parse-as-library tests/macos/Host.swift -o "$RUNNER_TEMP/check-webkit"
-          "$RUNNER_TEMP/check-webkit"
-      - name: Exercise the native floating panel
+          xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -typecheck -import-objc-header macos/Core.h macos/*.swift
+      - name: Check real frame scheduling and the native floating panel
+        if: ${{ !cancelled() }}
         run: |
+          xcrun swiftc -swift-version 5 -parse-as-library tests/macos/Host.swift -o "$RUNNER_TEMP/check-webkit"
+          "$RUNNER_TEMP/check-webkit"
           xcrun swiftc -swift-version 5 -parse-as-library macos/Orb.swift tests/macos/OrbTests.swift -o "$RUNNER_TEMP/test-orb"
           "$RUNNER_TEMP/test-orb"
       - name: Check authenticated downloads, document validation and PDF export
+        if: ${{ !cancelled() }}
         run: python3 -B tests/macos/download.py
       - name: Test storage, temporary Keychain, collection and simulated model protocols
         if: ${{ !cancelled() }}
