@@ -1,0 +1,73 @@
+[package]
+name = "search-agent"
+version = "0.3.0-rc.2"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+default-run = "search-agent"
+publish = false
+
+[lib]
+name = "search_agent"
+path = "desktop/lib.rs"
+
+[[bin]]
+name = "search-agent"
+path = "desktop/main.rs"
+
+[[bin]]
+name = "search-agent-setup"
+path = "desktop/setup/main.rs"
+
+[features]
+desktop-qa = ["windows-sys/Win32_System_StationsAndDesktops", "windows-sys/Win32_Graphics_Gdi"]
+setup-qa = []
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = "0.4"
+dirs = "7"
+indexmap = "2"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "stream", "gzip", "system-proxy"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+url = "2"
+webview2-com = "0.39.1"
+winreg = "0.56"
+zeroize = "1"
+windows-core = "0.62"
+windows-sys = { version = "0.61", features = [
+ "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem",
+ "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading",
+ "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_System_Memory"
+] }
+windows = { version = "0.62", features = [
+ "Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage",
+ "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_Memory",
+ "Win32_System_DataExchange", "Win32_System_Ole", "Win32_Storage_FileSystem",
+ "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Security", "Win32_UI_HiDpi",
+ "Win32_UI_Shell", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging",
+ "Win32_UI_Controls", "Win32_UI_Controls_Dialogs"
+] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+strip = true
+opt-level = "s"
+codegen-units = 8
+lto = "thin"
+
+[profile.dev]
+debug = 1

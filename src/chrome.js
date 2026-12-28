@@ -64,16 +64,24 @@ function render(nextState) {
   if (signature !== tabsSignature) {
     tabsSignature = signature;
     renderTabs();
+    tabsEl.querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   backBtn.disabled = !state.canGoBack;
   forwardBtn.disabled = !state.canGoForward;
   reloadBtn.title = state.loading ? "停止" : "刷新";
   progressEl.hidden = !state.loading && !state.agentRunning;
+  progressEl.classList.toggle("navigating", Boolean(state.loading));
   collectorBtn.textContent = state.agentRunning ? "采集助手 · 运行中" : "采集助手";
   collectorBtn.title = state.collectorOpen ? "收起侧边栏" : "展开侧边栏 (Ctrl+Shift+A)";
   collectorBtn.setAttribute("aria-expanded", String(Boolean(state.collectorOpen)));
   secureEl.className = `secure${state.isSecure ? " ok" : state.displayUrl ? " warn" : ""}`;
+
+  secureEl.title = state.isSecure ? "HTTPS 连接" : state.displayUrl ? "未使用 HTTPS，请勿输入敏感信息" : "新标签页";
+  secureEl.setAttribute("aria-label", secureEl.title);
+  secureEl.querySelector("path").setAttribute("d", state.isSecure || !state.displayUrl
+    ? "M6.5 9V7.2a3.5 3.5 0 0 1 7 0V9M5.5 9h9v7h-9z"
+    : "M10 3 2.8 16h14.4L10 3z M10 8v3.5 M10 14v.2");
 
   if (!editingUrl) {
     urlInput.value = state.displayUrl;
@@ -115,9 +123,10 @@ collectorBtn.addEventListener("click", () => window.browser.toggleCollector());
 
 document.querySelector("#omnibox").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const destination = urlInput.value;
   editingUrl = false;
   urlInput.blur();
-  await window.browser.navigate(urlInput.value);
+  await window.browser.navigate(destination);
 });
 
 urlInput.addEventListener("focus", () => {
@@ -142,3 +151,5 @@ window.addEventListener("keydown", (event) => {
 
 window.browser.onState(render);
 window.browser.ready().then(render);
+
+tabsEl.addEventListener("wheel", (event) => { tabsEl.scrollLeft += event.deltaY || event.deltaX; }, { passive: true });

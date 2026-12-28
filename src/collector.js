@@ -67,9 +67,27 @@ let exporting = false;
 // 展开过的日期才去读当天正文，列表本身只带条数。
 const archiveOpen = new Set();
 const archiveItems = new Map();
+const archiveClosed = new Set();
+let archiveSequence = 0;
+let archiveTimer;
 // 列表最初只铺开最近这几天的正文；再往前是历史存档，整月整年堆在页面上会把渲染
 // 拖垮。点任何一天的头部都能照样展开——这个数只是"默认摊开多少"，不是封顶。
 const ARCHIVE_AUTO_OPEN_DAYS = 7;
+// One IPC message can contain two polls and multiple filtering steps. Keep
+// the state current while hidden and paint the two previews once on return.
+const pendingPreviews = new Set();
+
+function flushPreviews() {
+  if (document.hidden || panels.task.hidden) return;
+  for (const render of pendingPreviews) render();
+  pendingPreviews.clear();
+}
+
+function updatePreview(render) {
+  if (!pendingPreviews.size) queueMicrotask(flushPreviews);
+  pendingPreviews.add(render);
+}
+document.addEventListener("visibilitychange", flushPreviews);
 
 function showTab(name) {
   for (const [key, panel] of Object.entries(panels)) {
@@ -80,10 +98,12 @@ function showTab(name) {
   }
   if (name === "settings") {
     void renderCacheStats();
+    void refreshData();
   }
   if (name === "archive") {
     void loadArchive();
   }
+  if (name === "task") flushPreviews();
 }
 
 function setRunning(running, message) {
@@ -123,7 +143,10 @@ function renderSteps() {
 }
 
 function renderRaw() {
-  collectMeta.textContent = rawTotal ? `已采集 ${rawTotal} 条原始内容` : "还未开始";
+  const cumulative = sources.reduce((sum, source) => sum + (source.total || 0), 0);
+  collectMeta.textContent = cumulative > rawTotal
+    ? `累计采集 ${cumulative} 条 · 可重筛 ${rawTotal} 条`
+    : rawTotal ? `已采集 ${rawTotal} 条原始内容` : "还未开始";
   rawEl.replaceChildren(
     ...rawItems.map((entry, index) => {
       const item = document.createElement("li");
@@ -489,8 +512,8 @@ function handleAgentEvent(event) {
       filteringHint = "";
       pendingCount = 0;
       screenedCount = 0;
-      renderSteps();
-      renderRaw();
+      updatePreview(renderSteps);
+      updatePreview(renderRaw);
       renderArticles();
       break;
     // 这次采的是哪几个页面。块序、块标题都跟着它变，来了就重画一次。
@@ -506,12 +529,16 @@ function handleAgentEvent(event) {
       if (steps.length > STEP_KEEP) {
         steps.splice(0, steps.length - STEP_KEEP);
       }
-      renderSteps();
+      updatePreview(renderSteps);
       break;
     case "raw":
       rawItems = event.items || [];
       rawTotal = event.total || 0;
-      renderRaw();
+      // 计数随预览一起到达。只有来源分组改变时才重绘结果列表。
+      if (event.totals?.length === sources.length) {
+        sources.forEach((source, index) => { source.total = event.totals[index]; });
+      }
+      updatePreview(renderRaw);
       break;
     // 带 fresh 的是增量，带 articles 的是整份替换（重筛清空、恢复现场）。
     case "articles":
@@ -526,11 +553,13 @@ function handleAgentEvent(event) {
     case "filtering":
       pendingCount = event.pending;
       // 开始筛的那条事件不带 screened，别把已有计数抹成 undefined
-      screenedCount = event.screened ?? screenedCount;
+      screenedCount = event.judged ?? event.screened ?? screenedCount;
       // 上一批连不上模型的话，这一次是在重连。写清楚是第几回，否则跟平常筛选一个样，
       // 看着就像卡住了。
       filteringHint = event.active
-        ? event.retry
+        ? event.passthrough
+          ? "原文透传，未进行模型筛选"
+          : event.retry
           ? `正在重连模型（第 ${event.retry} 次）…`
           : `Agent 正在筛选 ${event.count} 条${event.pending ? `，队列还有 ${event.pending} 条` : ""}…`
         : "";
@@ -545,8 +574,11 @@ function handleAgentEvent(event) {
       break;
     case "archived":
       // 只有正看着数据库页时才值得重画，否则等切过去时再拉。
-      if (!panels.archive.hidden) {
-        void loadArchive();
+      if (!panels.archive.hidden && !archiveTimer) {
+        archiveTimer = setTimeout(() => {
+          archiveTimer = 0;
+          if (!panels.archive.hidden) void loadArchive(true);
+        }, 800);
       }
       break;
     case "error":
@@ -575,6 +607,7 @@ function archiveSummary() {
 
 function buildArchiveItem(date, item) {
   const card = document.createElement("article");
+  card.dataset.record = date + "/" + item.id;
 
   const head = document.createElement("div");
   head.className = "item-head";
@@ -616,6 +649,7 @@ function buildArchiveDay(day) {
   const open = archiveOpen.has(day.date);
   const wrap = document.createElement("section");
   wrap.className = "day";
+  wrap.dataset.date = day.date;
 
   const head = document.createElement("div");
   head.className = "day-head";
@@ -655,7 +689,8 @@ function buildArchiveDay(day) {
   if (open) {
     const body = document.createElement("div");
     body.className = "day-body";
-    body.append(...(archiveItems.get(day.date) || []).map((item) => buildArchiveItem(day.date, item)));
+    const page = archiveItems.get(day.date);
+    appendPage(body, day.date, page || { items: [] });
     wrap.append(body);
   }
 
@@ -675,27 +710,101 @@ function renderArchive() {
   archiveDaysEl.replaceChildren(...archiveDays.map(buildArchiveDay));
 }
 
-async function loadArchive() {
-  archiveDays = await window.browser.getArchiveDays();
-  // 展开着的日期连正文一起刷新，否则删完一条视图还停在旧数据上。
-  for (const date of [...archiveOpen]) {
-    if (!archiveDays.some((day) => day.date === date)) {
+function appendPage(body, date, page) {
+  body.append(...page.items.map((item) => buildArchiveItem(date, item)));
+  if (!page.hasMore) return;
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "ghost day-more";
+  const offset = page.offset + page.items.length;
+  more.textContent = "再显示 " + Math.min(50, page.total - offset) + " 篇 · 还有 " + (page.total - offset) + " 篇";
+  more.onclick = async () => {
+    more.disabled = true;
+    try {
+      const next = await window.browser.getArchiveDay(date, offset);
+      if (!body.isConnected) return;
+      if (page.total !== next.total) { await loadArchive(); return; }
+      more.remove();
+      appendPage(body, date, next);
+      const cached = archiveItems.get(date);
+      if (cached) {
+        cached.items.push(...next.items);
+        cached.hasMore = next.hasMore;
+      }
+    } finally {
+      more.disabled = false;
+    }
+  };
+  body.append(more);
+}
+
+// Keep an expanded day and the reader's position when a background batch
+// arrives. Only fetch changed days. IPC pages remain bounded even after a
+// reader has explicitly expanded thousands of cards.
+async function loadArchive(background = false) {
+  const sequence = ++archiveSequence;
+  const days = await window.browser.getArchiveDays();
+  if (sequence !== archiveSequence) return;
+  const previous = new Map(archiveDays.map(day => [day.date, day]));
+  const changed = new Set();
+  archiveDays = days;
+  const available = new Set(days.map((d) => d.date));
+  for (const date of archiveOpen) {
+    if (!available.has(date)) {
       archiveOpen.delete(date);
       archiveItems.delete(date);
-      continue;
-    }
-    const day = await window.browser.getArchiveDay(date);
-    archiveItems.set(date, day.items || []);
-  }
-  // 头几次打开数据库页时把最近几天替用户摊开：这些天往往正是要看的。
-  for (const day of archiveDays.slice(0, ARCHIVE_AUTO_OPEN_DAYS)) {
-    if (!archiveOpen.has(day.date)) {
-      archiveOpen.add(day.date);
-      const full = await window.browser.getArchiveDay(day.date);
-      archiveItems.set(day.date, full.items || []);
     }
   }
-  renderArchive();
+  for (const day of days.slice(0, ARCHIVE_AUTO_OPEN_DAYS)) {
+    if (!archiveClosed.has(day.date)) archiveOpen.add(day.date);
+  }
+  for (const day of days) {
+    const date = day.date;
+    const before = previous.get(date);
+    const cached = archiveItems.get(date);
+    if (background && before?.count === day.count && before.latest === day.latest &&
+        (!archiveOpen.has(date) || cached?.total === day.count)) continue;
+    changed.add(date);
+    if (!archiveOpen.has(date)) continue;
+    const page = await window.browser.getArchiveDay(date, 0);
+    if (sequence !== archiveSequence) return;
+    if (cached && cached.items.length > 50) {
+      const growth = Math.max(0, page.total - cached.total);
+      const desired = Math.min(page.total, cached.items.length + growth);
+      while (page.hasMore && page.items.length < desired && archiveOpen.has(date)) {
+        const next = await window.browser.getArchiveDay(date, page.items.length, desired - page.items.length);
+        if (sequence !== archiveSequence) return;
+        if (next.total !== page.total || !next.items.length) {
+          // No stitching together pages from different archive versions.
+          if (background) { setTimeout(() => { if (!panels.archive.hidden) void loadArchive(); }, 300); return; }
+          break;
+        }
+        page.items.push(...next.items);
+        page.hasMore = next.hasMore;
+      }
+    }
+    if (archiveOpen.has(date)) archiveItems.set(date, page);
+  }
+  const scrolling = document.scrollingElement;
+  const anchor = scrolling.scrollTop > 0 && [...archiveDaysEl.querySelectorAll("article")]
+    .find(el => el.getBoundingClientRect().bottom > 0);
+  const top = anchor && anchor.getBoundingClientRect().top;
+  if (background && days.length && days.length === previous.size &&
+      days.every(day => previous.has(day.date))) {
+    for (const day of days) {
+      if (!changed.has(day.date)) continue;
+      const section = [...archiveDaysEl.children].find(el => el.dataset.date === day.date);
+      if (!section) { renderArchive(); break; }
+      section.replaceWith(buildArchiveDay(day));
+    }
+    archiveMeta.textContent = archiveSummary();
+  } else {
+    renderArchive();
+  }
+  if (anchor) {
+    const current = [...archiveDaysEl.querySelectorAll("article")].find(el => el.dataset.record === anchor.dataset.record);
+    if (current) scrolling.scrollTop += current.getBoundingClientRect().top - top;
+  }
 }
 
 // 不传日期就是导出全部。保存框由主进程弹，这里只负责别让用户连点。
@@ -726,12 +835,15 @@ async function runExport(date) {
 async function toggleArchiveDay(date) {
   if (archiveOpen.has(date)) {
     archiveOpen.delete(date);
+    archiveClosed.add(date);
+    archiveItems.delete(date);
     renderArchive();
     return;
   }
+  archiveClosed.delete(date);
   archiveOpen.add(date);
-  const day = await window.browser.getArchiveDay(date);
-  archiveItems.set(date, day.items || []);
+  const day = await window.browser.getArchiveDay(date, 0);
+  if (archiveOpen.has(date)) archiveItems.set(date, day);
   renderArchive();
 }
 
@@ -761,21 +873,30 @@ async function renderCacheStats() {
 
 async function loadSettings() {
   const settings = await window.browser.getSettings();
-  document.querySelector("#base-url").value = settings.baseUrl;
-  document.querySelector("#model").value = settings.model;
-  document.querySelector("#api-key").value = settings.apiKey;
-  document.querySelector("#api-format").value = settings.apiFormat || "chat";
-  document.querySelector("#fallback-base-url").value = settings.fallbackBaseUrl;
-  document.querySelector("#fallback-model").value = settings.fallbackModel;
-  document.querySelector("#fallback-api-key").value = settings.fallbackApiKey;
-  document.querySelector("#fallback-api-format").value = settings.fallbackApiFormat || "chat";
+  showApiSettings(settings);
+  showSites(settings);
   document.querySelector("#max-minutes").value = String(settings.maxMinutes);
   document.querySelector("#refresh-seconds").value = String(settings.refreshSeconds);
   document.querySelector("#batch-size").value = String(settings.batchSize ?? 8);
 }
 
+function showApiSettings(settings) {
+  keyState(settings);
+  document.querySelector("#base-url").value = settings.baseUrl;
+  document.querySelector("#model").value = settings.model;
+  document.querySelector("#api-format").value = settings.apiFormat || "chat";
+  document.querySelector("#fallback-base-url").value = settings.fallbackBaseUrl;
+  document.querySelector("#fallback-model").value = settings.fallbackModel;
+  document.querySelector("#fallback-api-format").value = settings.fallbackApiFormat || "chat";
+}
+
 function readSettingsForm() {
   return {
+    defaultSites: [1, 2].map((index) => ({
+      url: el("site-" + index).value.trim(), label: el("label-" + index).value.trim(),
+    })).filter((site) => site.url),
+    clearApiKey: el("clear-key").checked,
+    clearFallbackApiKey: el("clear-fallback").checked,
     baseUrl: document.querySelector("#base-url").value,
     model: document.querySelector("#model").value,
     apiKey: document.querySelector("#api-key").value,
@@ -799,11 +920,11 @@ async function restoreAgent() {
   rawTotal = state.rawTotal || rawItems.length;
   filteringHint = "";
   pendingCount = state.pending || 0;
-  screenedCount = state.screened || 0;
+  screenedCount = state.judged ?? state.screened ?? 0;
   sources = state.sources || [];
-  renderSteps();
-  renderRaw();
-  setAgentRunning(Boolean(state.agentRunning), "");
+  updatePreview(renderSteps);
+  updatePreview(renderRaw);
+  setAgentRunning(Boolean(state.agentRunning), state.passthrough ? "原文透传，未进行模型筛选" : "");
   setArticles(state.articles || []);
 }
 
@@ -817,7 +938,13 @@ document.querySelector(".tabs").addEventListener("click", (event) => {
 startBtn.addEventListener("click", async () => {
   showTab("task");
   setRunning(true, "启动中");
-  await window.browser.startCollect(taskEl.value, [...picked]);
+  try {
+    const started = await window.browser.startCollect(taskEl.value, [...picked]);
+    if (!started.ok) await restoreAgent();
+  } catch (error) {
+    setRunning(false, "启动失败");
+    throw error;
+  }
 });
 
 stopBtn.addEventListener("click", () => window.browser.stopCollect());
@@ -843,11 +970,14 @@ document.querySelector("#copy-notes").addEventListener("click", async () => {
       return groups.length > 1 ? `【${blockTitle(block)}】\n${body}` : body;
     })
     .join("\n\n");
-  await navigator.clipboard.writeText(text || "还没有 Agent 输出");
+  await window.browser.copyText(text || "还没有 Agent 输出");
+  const button = document.querySelector("#copy-notes");
+  button.textContent = "已复制";
+  setTimeout(() => { button.textContent = "复制结果"; }, 1200);
 });
 
 document.querySelector("#save-settings").addEventListener("click", async () => {
-  await window.browser.saveSettings(readSettingsForm());
+  if (!(await saveForm())) return;
   settingsHint.textContent = "已保存。";
 });
 
@@ -860,6 +990,7 @@ document.querySelector("#archive-clear").addEventListener("click", async () => {
   if (result?.cancelled) {
     return;
   }
+  archiveClosed.clear();
   archiveOpen.clear();
   archiveItems.clear();
   archiveHint.textContent = result?.ok
@@ -870,11 +1001,12 @@ document.querySelector("#archive-clear").addEventListener("click", async () => {
 });
 
 document.querySelector("#clear-cache").addEventListener("click", async () => {
-  const { ok } = await window.browser.clearCache();
+  const { ok, cancelled } = await window.browser.clearCache();
+  if (cancelled) return;
   await renderCacheStats();
   settingsHint.textContent = ok
     ? "筛选缓存已清空，下次筛选会重新问模型。"
-    : "缓存文件删不掉（可能被占用），本次运行内的判定已清空，但重启后可能恢复。";
+    : "缓存未清空。请检查文件占用和目录写入权限。";
 });
 
 document.querySelector("#test-settings").addEventListener("click", async () => {
@@ -882,7 +1014,7 @@ document.querySelector("#test-settings").addEventListener("click", async () => {
   button.disabled = true;
   settingsHint.textContent = "正在测试连接和 JSON 输出…";
   try {
-    await window.browser.saveSettings(readSettingsForm());
+    if (!(await saveForm())) return;
     const result = await window.browser.testSettings();
     const say = (label, probe) => {
       if (!probe) return "";

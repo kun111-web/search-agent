@@ -157,6 +157,11 @@ function groupedCards(fresh) {
 }
 
 function renderCards() {
+  // 面板收起时只更新未读数。消息仍由 Rust 保管，展开时一次渲染最新内容。
+  if (!expanded) {
+    pendingRender = true;
+    return;
+  }
   // 选中文本时保留节点，新消息暂缓刷新，避免选区被 replaceChildren 清掉。
   if (selectingText || hasSelectedText()) {
     pendingRender = true;
@@ -169,7 +174,7 @@ function renderCards() {
   const keptScroll = panelBody.scrollTop;
   const fresh = freshCards();
 
-  panelTitle.textContent = cards.length ? `符合要求的消息 · ${cards.length}` : "符合要求的消息";
+  panelTitle.textContent = cards.length ? `未读消息 · ${cards.length}` : "未读消息";
   markReadBtn.disabled = cards.length === 0;
   copyAllBtn.disabled = cards.length === 0;
   panelBody.replaceChildren(...(sources.length < 2 ? flatCards(fresh) : groupedCards(fresh)));
@@ -187,6 +192,7 @@ function setExpanded(next) {
     finishTextSelection();
   }
   panel.hidden = !next;
+  if (next && pendingRender) renderCards();
   document.body.dataset.expanded = next ? "1" : "0";
   window.orb.setExpanded(next);
   // 窗口大小跟着变了，刚才那次"指针压在什么上面"的判断就不作数了。收起面板时指针
@@ -411,3 +417,33 @@ document.body.dataset.expanded = "0";
 document.body.dataset.hit = "0";
 renderCards();
 renderBadge();
+
+// Preserve selection across incoming data. The local copy command does not grant
+// clipboard access to monitored web pages.
+const copySelected = document.createElement("button");
+copySelected.id = "copy-selection";
+copySelected.hidden = true;
+copySelected.type = "button";
+copySelected.textContent = "复制所选文字";
+document.body.append(copySelected);
+let selectedText = "";
+panelBody.addEventListener("contextmenu", (event) => {
+  if (!hasSelectedText()) return;
+  event.preventDefault();
+  selectedText = window.getSelection().toString();
+  copySelected.hidden = false;
+  copySelected.style.left = Math.max(0, Math.min(innerWidth - copySelected.offsetWidth, event.clientX)) + "px";
+  copySelected.style.top = Math.max(0, Math.min(innerHeight - copySelected.offsetHeight, event.clientY)) + "px";
+});
+copySelected.onpointerdown = (event) => event.preventDefault();
+copySelected.onclick = async () => {
+  copySelected.hidden = true;
+  if (selectedText) await window.orb.copyText(selectedText);
+  selectedText = "";
+};
+document.addEventListener("pointerdown", (event) => {
+  if (event.target !== copySelected) copySelected.hidden = true;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") copySelected.hidden = true;
+});
