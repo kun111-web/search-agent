@@ -33,9 +33,15 @@ function targetFor(value) {
   return `${LOCAL_HOST_PATTERN.test(value) ? "http" : "https"}://${value}`;
 }
 
+const queryInput = document.querySelector("#query");
+let composingQuery = false;
+queryInput.addEventListener("compositionstart", () => { composingQuery = true; });
+queryInput.addEventListener("compositionend", () => { composingQuery = false; });
+queryInput.addEventListener("blur", () => { composingQuery = false; });
 document.querySelector("#search").addEventListener("submit", (event) => {
   event.preventDefault();
-  const value = document.querySelector("#query").value.trim();
+  if (composingQuery) return;
+  const value = queryInput.value.trim();
   if (!value) {
     return;
   }

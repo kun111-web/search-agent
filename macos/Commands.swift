@@ -135,7 +135,9 @@ extension Desktop {
             item.target = self
         }
         let app = section("Search Agent")
-        app.addItem(withTitle:"关于 Search Agent",action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
+        entry(app,"关于 Search Agent","about")
+        app.addItem(.separator())
+        entry(app,"设置…","settings",",")
         app.addItem(.separator())
         app.addItem(withTitle:"隐藏 Search Agent",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
         app.addItem(withTitle:"退出 Search Agent",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
@@ -181,6 +183,11 @@ extension Desktop {
 
     @objc private func menuCommand(_ item: NSMenuItem) {
         guard let command = item.representedObject as? String, !closing, !restoring, orb != nil else { return }
+        if command == "about" {
+            let version = Bundle.main.object(forInfoDictionaryKey:"SearchAgentVersion") as? String ?? ""
+            NSApp.orderFrontStandardAboutPanel(options:[.applicationVersion:version])
+            return
+        }
         if command == "restore" { reveal(); return }
         if command == "filter:stop" || command == "collect:stop" {
             core.invoke(command) { [weak self] result in
@@ -189,6 +196,14 @@ extension Desktop {
             return
         }
         if !window.isVisible || window.isMiniaturized || orb.visible { reveal() }
+        if command == "settings" {
+            sidebar = true
+            layout()
+            changed(true)
+            window.makeFirstResponder(collector.web)
+            collector.web.evaluateJavaScript("document.querySelector('[data-tab=settings]').click()")
+            return
+        }
         if let message = browser(command) { notice("error",message) }
     }
 }

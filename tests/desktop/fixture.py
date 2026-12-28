@@ -7,6 +7,28 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from driver import dump
 
+
+def check_composition(app, site, home):
+    # Model composition events in the two real inputs. Even if a form submit
+    # occurs while an IME is choosing a candidate it must not navigate.
+    for target, field in ((home, "query"), ("toolbar", "url")):
+        app.check("!!document.getElementById(" + dump(field) + ")", target)
+        code = """((field, url) => {
+            const input = document.getElementById(field);
+            input.focus();
+            input.dispatchEvent(new CompositionEvent('compositionstart', {data:'输入'}));
+            input.value = url;
+            input.form.requestSubmit();
+            const kept = input.value === url && input === document.activeElement;
+            input.dispatchEvent(new CompositionEvent('compositionend', {data:'输入完成'}));
+            input.value = '';
+            return kept;
+        })(""" + dump(field) + "," + dump(site.url + "/ime-pending") + ")"
+        assert app.js(code, target)
+    time.sleep(0.25)
+    assert "/ime-pending" not in site.hits
+
+
 FEED = """<!doctype html><html lang=zh><meta charset=utf-8><title>__TITLE__</title>
 <link rel=icon href="/favicon.svg">
 <body><main><h1>__TITLE__</h1>

@@ -290,9 +290,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
             alert.runModal()
         }
         #if MACOS_QA
-        scenario.fail("Native storage or panel error: " + text)
-        #endif
+        scenario.fail("startup")
+        #else
         if !closing { NSApp.terminate(nil) }
+        #endif
     }
 
     func reveal() {

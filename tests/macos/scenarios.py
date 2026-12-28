@@ -13,7 +13,7 @@ import uuid
 from driver_native import APP, App, ROOT, wait
 
 sys.path.insert(0, str(ROOT / "tests/desktop"))
-from fixture import FEED, Site
+from fixture import FEED, Site, check_composition
 
 
 def records(folder):
@@ -92,6 +92,13 @@ def browser(temp, site):
         wait(lambda: not app.state()["shown"], "idle red close")
         app.call("reopen")
         wait(lambda: app.state()["shown"], "Dock reopen")
+        check_composition(app, site, initial["activeTabId"])
+        app.call("menu", "settings")
+        app.check("!el('panel-settings').hidden")
+        assert app.state()["collectorOpen"]
+        app.click("[data-tab=task]")
+        app.call("menu", "collector:toggle")
+        assert not app.state()["collectorOpen"]
         app.call("menu", "nav:address")
         app.check("document.activeElement===document.querySelector('#url')", "toolbar")
         first = app.tab(site.url + "/a")

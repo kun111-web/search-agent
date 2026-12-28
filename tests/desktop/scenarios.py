@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from driver import APP, Driver, NO_WINDOW, OUT, case, dump, save, sha256, wait
-from fixture import Site
+from fixture import Site, check_composition
 from resilience import navigation, redirect, long_article, recovery, native
 from files_flow import files
 
@@ -61,6 +61,7 @@ def browser(site, path):
         assert len(initial["tabs"]) == 1 and not initial["collectorOpen"]
         app.check("!!document.getElementById('query')", "page")
         app.shot("page", "home")
+        check_composition(app, site, "page")
         home = app.tab(site.url + "/a")
         app.check('document.querySelectorAll("#tabs img").length===1', "toolbar")
         assert app.info()["tabs"][0]["title"] == "甲站"
