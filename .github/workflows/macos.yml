@@ -1,0 +1,37 @@
+name: macOS
+on:
+  push:
+    branches: [main, feature/native-macos]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            cpu: arm64
+          - runner: macos-15-intel
+            cpu: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check native toolchain, GUI and WebKit scheduling
+        run: |
+          test "$(uname -m)" = "${{ matrix.cpu }}"
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          swiftc -version
+          rustc -Vv
+          rustup target list --installed
+          xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos13.0" -parse-as-library tests/macos/Host.swift -o "$RUNNER_TEMP/check-webkit"
+          "$RUNNER_TEMP/check-webkit"
