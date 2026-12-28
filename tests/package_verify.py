@@ -147,7 +147,11 @@ def main():
     OUT.mkdir(parents=True,exist_ok=True)
     folder=Path(tempfile.mkdtemp(prefix="verify-",dir=OUT))
     print(folder,flush=True)
-    with tempfile.TemporaryDirectory(prefix="sa-verify-") as scratch:
+    # A hosted Windows account can have a short (8.3) TEMP alias. A shell
+    # link resolves its target to the long name. Use the same spelling at
+    # creation and validation time without weakening the installer's checks.
+    base = Path(tempfile.gettempdir()).resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix="sa-verify-", dir=base) as scratch:
         audit(args,version,manifest,display,component,target,exe,folder,Path(scratch))
 
 

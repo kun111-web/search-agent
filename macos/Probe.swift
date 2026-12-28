@@ -225,7 +225,7 @@ extension Tab {
                 return
             }
             var finished = false
-            func finish(_ response: Object) {
+            @MainActor func finish(_ response: Object) {
                 if finished { return }
                 finished = true
                 self.capturePending = false

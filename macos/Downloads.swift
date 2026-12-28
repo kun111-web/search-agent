@@ -189,7 +189,9 @@ private struct OfficePackage {
 
 // Staging lives on the destination volume. Only the file queue touches the
 // filesystem. The main actor can request cancellation even during validation.
-final class DownloadStage {
+// created and published are confined to Downloads.io. All other properties
+// are immutable, except for Progress's thread-safe cancellation flag.
+final class DownloadStage: @unchecked Sendable {
     static let formats = [
         "application/pdf": "pdf", "application/x-pdf": "pdf",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
@@ -348,7 +350,7 @@ final class Downloads: NSObject, WKDownloadDelegate {
     private let io = DispatchQueue(label: "SearchAgent.downloads", qos: .utility)
     private var closed = false
 
-    private final class Job {
+    @MainActor private final class Job {
         weak var web: WKWebView?
         var transfer: WKDownload?
         var stage: DownloadStage?
