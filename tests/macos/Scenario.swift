@@ -32,7 +32,7 @@ final class Scenario {
 
     func begin(_ desktop: Desktop) {
         self.desktop = desktop
-        reply(["ready":true])
+        reply(["ready":true, "cpu":NSRunningApplication.current.executableArchitecture])
         DispatchQueue.global(qos:.utility).async {
             while let line = readLine() {
                 DispatchQueue.main.async { [weak self] in self?.execute(line) }

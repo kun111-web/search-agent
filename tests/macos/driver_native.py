@@ -45,7 +45,10 @@ class App:
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
         self.pending = b""
         try:
-            assert self.receive(70).get("ready")
+            info = self.receive(70)
+            machine = platform.machine()
+            assert info.get("ready") and info.get("cpu") == {"arm64":0x0100000C, "x86_64":0x01000007}[machine]
+            print("Native QA window ready on", machine, platform.mac_ver()[0], flush=True)
         except BaseException:
             self.kill()
             raise
