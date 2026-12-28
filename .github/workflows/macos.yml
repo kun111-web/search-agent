@@ -2,7 +2,7 @@ name: macOS
 on:
   push:
     branches: [main, feature/native-macos]
-    paths-ignore: ["tests/distribution.py", ".github/workflows/verify-download.yml", ".github/workflows/windows-isolation.yml", "tests/desktop/hosted_smoke.py", "tests/desktop/setup_ui.py", ".github/workflows/distribution.yml", "installer/build.ps1", "xtask/**", "macos/build.py", "tests/macos/package.py", "tests/macos/Launch.swift", ".github/workflows/macos.yml"]
+    paths: ['macos/**', 'desktop/**', 'src/**', 'tests/engine_flow.rs', 'tests/macos/**']
   pull_request:
   workflow_dispatch:
 
@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15-intel
-            cpu: x86_64
+          - runner: xcode-27
+            cpu: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 34
     env:

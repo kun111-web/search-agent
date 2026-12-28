@@ -197,6 +197,70 @@ async fn independent_readers_clean_pool_restart_and_archive() {
 }
 
 #[tokio::test]
+async fn rescreen_uses_latest_300_per_source_without_trimming_the_pool_or_totals() {
+    let mut test = Test::new();
+    test.cmd("collect:start", json!(["", ["a", "b"]])).await;
+    let polls = [test.poll().await, test.poll().await];
+    assert_ne!(polls[0].id, polls[1].id);
+    for page in polls {
+        let n = if page.id == "a" { 308 } else { 315 };
+        // Ascending timestamps make truncation by input order detectable.
+        let rows: Vec<_> = (1..=n)
+            .map(|i| json!({"text":format!("来源 {} 的独立快讯编号 {i}。",page.id),"ts":i}))
+            .collect();
+        page.reply.send(Ok(json!({"items":rows}))).unwrap();
+    }
+    while test.event("raw").await["total"] != 600 {}
+    test.cmd("collect:stop", json!([])).await;
+    let state = test.state().await;
+    assert_eq!(state["sources"][0]["total"], 308);
+    assert_eq!(state["sources"][1]["total"], 315);
+    assert_eq!(state["rawTotal"], 600);
+    assert_eq!(state["screened"], 0);
+    assert_eq!(test.store.list_days().unwrap(), json!([]));
+    let pool: usize = fs::read_dir(test.store.root().join("pool"))
+        .unwrap()
+        .map(|entry| {
+            fs::read_to_string(entry.unwrap().path())
+                .unwrap()
+                .lines()
+                .count()
+        })
+        .sum();
+    assert_eq!(pool, 623);
+
+    test.engine
+        .request(
+            "filter:start",
+            json!(["重新筛选"]),
+            Some(json!({"batchSize":32})),
+        )
+        .await
+        .unwrap();
+    let mut archived = 0;
+    while archived < 600 {
+        archived += test.event("archived").await["added"].as_u64().unwrap();
+    }
+    let state = test.state().await;
+    assert_eq!(state["screened"], 600);
+    assert_eq!(state["passed"], 600);
+    assert_eq!(state["pending"], 0);
+    assert_eq!(archived, 600);
+    for (id, last) in [("a", 308), ("b", 315)] {
+        let mut timestamps = state["articles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["originId"] == id)
+            .map(|r| r["ts"].as_u64().unwrap())
+            .collect::<Vec<_>>();
+        timestamps.sort_unstable();
+        assert_eq!(timestamps, (last - 299..=last).collect::<Vec<_>>());
+    }
+    test.cmd("engine:shutdown", json!([])).await;
+}
+
+#[tokio::test]
 async fn stop_in_flight_and_restart_current_tab() {
     let mut test = Test::new();
     test.cmd("collect:start", json!(["localhost:8123"])).await;
