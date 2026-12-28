@@ -1,0 +1,45 @@
+name: Windows isolation checks
+on:
+  push:
+    branches: [feature/native-macos]
+    paths: ['.github/workflows/windows-isolation.yml', 'tests/desktop/hosted_smoke.py', 'tests/desktop/setup_ui.py']
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-runner:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Verify the WebView2 runtime on this disposable runner
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywin32==311
+          if ($LASTEXITCODE) { throw 'pywin32 installation failed' }
+          $runtime = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft\EdgeWebView\Application'
+          if (!(Test-Path "$runtime\*\msedgewebview2.exe")) {
+            $bootstrap = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            curl.exe -q --fail --location --proto '=https' --proto-redir '=https' --max-time 150 --output $bootstrap 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
+            if ($LASTEXITCODE) { throw 'WebView2 download failed' }
+            $sig = Get-AuthenticodeSignature -LiteralPath $bootstrap
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,' -or
+                (Get-Item $bootstrap).VersionInfo.OriginalFilename -ne 'MicrosoftEdgeUpdateSetup.exe') {
+              throw 'Invalid Microsoft bootstrapper'
+            }
+            $install = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -PassThru -Wait -WindowStyle Hidden
+            if ($install.ExitCode) { throw 'WebView2 installation failed' }
+          }
+          Write-Output "Machine-wide WebView2 $(Test-Path "$runtime\*\msedgewebview2.exe")"
+      - name: Build dedicated QA host and compare isolated starts
+        run: |
+          .\tests\desktop\run.ps1 -DebugBuild -BuildOnly
+          python -B -u tests/desktop/hosted_smoke.py
