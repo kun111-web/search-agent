@@ -331,6 +331,8 @@ def flow(site, path):
         app.click('[data-tab=settings]')
         app.check("el('cache-hint').textContent.includes('19 条判定')")
         assert app.js("!el('advanced').open && !el('auto-update').checked")
+        assert app.js("el('update-status').textContent==='' && el('install-update').hidden")
+        assert app.js("document.getElementById('new-release').hidden", "toolbar")
         assert app.js("el('fallback-state').textContent.includes('second')")
         assert app.js("el('fallback-api-format').value==='responses'")
         assert not app.js("el('api-key').value")

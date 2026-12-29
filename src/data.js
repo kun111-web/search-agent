@@ -64,6 +64,9 @@ async function refreshData() {
   el("restore").disabled = dataBusy || !select.value;
 }
 
+// Subscribe before the native handshake. Preferences may arrive before or
+// after the first window is ready. Both must be ready for the single check.
+const updateStartup = new Promise(resolve => window.browser.onUpdateStartup(resolve));
 function setupUpdates(enabled) {
   const auto = el("auto-update");
   const check = el("check-update");
@@ -71,12 +74,9 @@ function setupUpdates(enabled) {
   const install = el("install-update");
   auto.checked = enabled;
   auto.disabled = false;
-  let timer;
-  const schedule = (delay) => {
-    clearTimeout(timer);
-    if (auto.checked) timer = setTimeout(run, delay);
-  };
+  let startupPending = enabled;
   async function run() {
+    startupPending = false;
     if (check.disabled) return;
     check.disabled = true;
     status.textContent = "正在检查更新，发现新版后将自动下载并校验…";
@@ -91,14 +91,13 @@ function setupUpdates(enabled) {
       install.hidden = true;
     } finally {
       check.disabled = false;
-      schedule(24 * 60 * 60 * 1000);
     }
   }
   install.onclick = () => window.browser.installUpdate();
   check.onclick = run;
   auto.onchange = async () => {
+    startupPending = false;
     auto.disabled = true;
-    clearTimeout(timer);
     try {
       // A preference change must not submit unsaved credentials or site edits.
       await window.browser.saveSettings({ autoCheckUpdates: auto.checked });
@@ -107,10 +106,11 @@ function setupUpdates(enabled) {
       status.textContent = error.message || "无法保存更新偏好。";
     } finally {
       auto.disabled = false;
-      schedule(2000);
     }
   };
-  schedule(2000);
+  updateStartup.then(() => {
+    if (startupPending) return run();
+  });
 }
 
 async function backupAction(restore) {

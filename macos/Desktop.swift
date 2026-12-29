@@ -180,6 +180,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
         changed(false)
         guard !presented else { return }
         presented = true
+        // Reopening the window or rebuilding a panel must not trigger a check.
+        if ProcessInfo.processInfo.environment["SEARCH_AGENT_NO_UPDATE_CHECK"] != "1" {
+            collector.event("updates:startup",true)
+        }
         if interactive {
             window.makeKeyAndOrderFront(nil)
         } else {

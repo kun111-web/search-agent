@@ -2,7 +2,7 @@
 
 [![Windows tests](https://github.com/kun111-web/search-agent/actions/workflows/test.yml/badge.svg)](https://github.com/kun111-web/search-agent/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[**Release 0.4.1**](https://github.com/kun111-web/search-agent/releases/tag/v0.4.1)
+[**Release 0.4.2**](https://github.com/kun111-web/search-agent/releases/tag/v0.4.2)
 
 Search Agent is a desktop browser for Windows and Mac. Open several tabs, pick **up to two pages to watch at once** and keep browsing while new items arrive. Read the originals, ask a model to filter them, or follow unread results in a floating window. Search Agent saves results by day on your computer.
 
@@ -12,26 +12,26 @@ The app has a **Chinese interface**. This guide pairs English instructions with 
 
 ## Windows x64
 
-- **[Download the Windows installer](https://github.com/kun111-web/search-agent/releases/download/v0.4.1/Search-Agent-0.4.1-Windows-x64-Setup.exe)** · Recommended for Windows 10 or 11 x64. Run Setup to install **Search Agent Rust** for your account. Setup can download Microsoft's WebView2 Runtime if needed.
-- [Download the portable app](https://github.com/kun111-web/search-agent/releases/download/v0.4.1/Search-Agent-0.4.1-Windows-x64-Portable.exe) · Run the EXE without installing. It requires WebView2 and uses the same local profile as the installed app. Back up your data before switching versions.
+- **[Download the Windows installer](https://github.com/kun111-web/search-agent/releases/download/v0.4.2/Search-Agent-0.4.2-Windows-x64-Setup.exe)** · Recommended for Windows 10 or 11 x64. Run Setup to install **Search Agent Rust** for your account. Setup can download Microsoft's WebView2 Runtime if needed.
+- [Download the portable app](https://github.com/kun111-web/search-agent/releases/download/v0.4.2/Search-Agent-0.4.2-Windows-x64-Portable.exe) · Run the EXE without installing. It requires WebView2 and uses the same local profile as the installed app. Back up your data before switching versions.
 
 Both Windows executables are unsigned. Windows or your organization's security policy may warn you or prevent them from running.
 
 ## macOS
 
-- **[Download the Mac disk image (Universal 2)](https://github.com/kun111-web/search-agent/releases/download/v0.4.1/Search-Agent-0.4.1-macOS-Universal.dmg)** · For Apple Silicon or Intel running macOS 14 Sonoma or later. Open the DMG, drag **Search Agent** to **Applications**, eject the disk image and launch the copy in Applications.
+- **[Download the Mac disk image (Universal 2)](https://github.com/kun111-web/search-agent/releases/download/v0.4.2/Search-Agent-0.4.2-macOS-Universal.dmg)** · For Apple Silicon or Intel running macOS 14 Sonoma or later. Open the DMG, drag **Search Agent** to **Applications**, eject the disk image and launch the copy in Applications.
 
 The Mac app has an **ad hoc signature**. It has no Developer ID signature or Apple notarization. Gatekeeper may block the first launch. If you trust the source and have verified the file, follow [Apple's instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**. Managed Macs may restrict this option. Keep system protections enabled.
 
-[Download SHA256SUMS.txt](https://github.com/kun111-web/search-agent/releases/download/v0.4.1/SHA256SUMS.txt) to verify any of these three files. Compare the matching line with the output of `Get-FileHash -Algorithm SHA256 <file>` in PowerShell or `shasum -a 256 <file>` on Mac. GitHub's **Source code** archives are for developers.
+[Download SHA256SUMS.txt](https://github.com/kun111-web/search-agent/releases/download/v0.4.2/SHA256SUMS.txt) to verify any of these three files. Compare the matching line with the output of `Get-FileHash -Algorithm SHA256 <file>` in PowerShell or `shasum -a 256 <file>` on Mac. GitHub's **Source code** archives are for developers.
 
 ## Upgrading from 0.4.0
 
 On each computer, open **Settings → Data and backups → Back up now (立即备份)** and quit Search Agent. Install this version once using the links above. Run Setup over the installed Windows copy, replace the portable EXE if you use the portable build, or replace the Mac app in Applications. Keep the same OS account and local profile. You can leave a saved key blank if the address stays the same.
 
-Starting with 0.4.1, the app checks the public GitHub release feed at launch and every 24 hours while running. It downloads the matching package in the background and verifies the publisher's Ed25519 signature on the checksum list and the file's SHA-256. Click **Restart to update (重启更新)** in the tab strip or Settings and confirm when ready. This stops active collection and filtering. No browser visit is required. Save edits first and keep the app in a writable location.
+Starting with 0.4.2, the app automatically checks the public GitHub release feed once at startup. It downloads the matching package in the background and verifies the publisher's Ed25519 signature on the checksum list and the file's SHA-256. Click **Restart to update (重启更新)** in the tab strip or Settings and confirm when ready. This stops active collection and filtering. No browser visit is required. Save edits first and keep the app in a writable location.
 
-You can turn off automatic checks in Settings. **Check for updates (检查更新)** still checks and downloads on demand. The updater uses an anonymous HTTPS client separate from your browsing session. It sends no provider keys, watched addresses or collected content. Access to GitHub and its release asset host is required. If verification fails, the app keeps the current installation.
+There are no periodic checks while the app is running. Changing the automatic check setting takes effect at the next launch. **Check for updates (检查更新)** still checks and downloads on demand. The updater uses an anonymous HTTPS client separate from your browsing session. It sends no provider keys, watched addresses or collected content. Access to GitHub and its release asset host is required. If verification fails, the app keeps the current installation.
 
 ## Quick start
 
@@ -135,7 +135,7 @@ In **Settings**, choose the **API format (接口方式)**, then enter the **addr
 | The wrong file is offered or a download fails | Return to the signed-in tab. Use the original attachment link when a viewer hides the URL or there are several attachments. Encrypted Office files are unsupported. File permissions, free disk space and the default viewer also matter. |
 | A key is unavailable after migration | Windows and Mac protect credentials differently. Re-enter the provider key on the destination system. Allow Keychain access only if you trust the application. |
 
-The [verification guide](docs/verification.md) and [release notes](https://github.com/kun111-web/search-agent/releases/tag/v0.4.1) describe tested systems and remaining manual checks. Tests use local pages and simulated providers. Real accounts, physical multi-display setups, Chinese input methods and first-launch permissions can behave differently.
+The [verification guide](docs/verification.md) and [release notes](https://github.com/kun111-web/search-agent/releases/tag/v0.4.2) describe tested systems and remaining manual checks. Tests use local pages and simulated providers. Real accounts, physical multi-display setups, Chinese input methods and first-launch permissions can behave differently.
 
 ## Data and backups
 
@@ -168,7 +168,7 @@ git clone https://github.com/kun111-web/search-agent.git
 To build the published release, clone its tag.
 
 ```sh
-git clone --branch v0.4.1 --single-branch https://github.com/kun111-web/search-agent.git
+git clone --branch v0.4.2 --single-branch https://github.com/kun111-web/search-agent.git
 ```
 
 Build from that checkout on either system.
