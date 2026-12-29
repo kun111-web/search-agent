@@ -286,6 +286,8 @@ def flow(temp, site):
         assert app.api("getCacheStats")["size"] >= 22
         assert app.api("getSettings")["hasKey"] and app.api("getSettings")["hasFallbackKey"]
         assert app.api("getSettings")["autoCheckUpdates"] is False
+        assert app.js("el('update-status').textContent==='' && el('install-update').hidden")
+        assert app.js("document.getElementById('new-release').hidden", "toolbar")
         assert len(site.requests) == requests
     print("PASS restart, cache and keychain persisted, no automatic requests")
 

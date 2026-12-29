@@ -165,6 +165,10 @@ impl App {
         if self.announce {
             ui::event(&self.collector, "data:migration", &self.migration);
         }
+        // Only the first transition to READY is an application launch.
+        if !matches!(self.mode, Mode::Smoke | Mode::WaitClose) {
+            ui::event(&self.collector, "updates:startup", &true);
+        }
         match self.mode {
             Mode::Desktop => platform::visible(self.hwnd(), true, true),
             Mode::Smoke => self.quit(),

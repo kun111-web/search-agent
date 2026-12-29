@@ -66,6 +66,8 @@ def check_settings_panel(app):
         && !el('advanced').open && !el('data-section').open && el('auto-update').checked""")
     app.check("el('update-status').textContent.includes('9.8.7') && !el('install-update').hidden")
     app.check("!document.getElementById('new-release').hidden", "toolbar")
+    assert app.js("el('auto-update').parentElement.textContent.includes('仅在启动时')")
+    app.js("(()=>{window.extraChecks=0;window.browser.onUpdate(()=>window.extraChecks++);return true})()", "toolbar")
     # Consent and installation are tested separately from background checks.
     app.js("(el('model').value='unsaved',true)")
     app.click("#auto-update")
@@ -73,9 +75,26 @@ def check_settings_panel(app):
     app.js("(window.browser.getSettings().then(s=>window.savedPrefs=s),true)")
     app.check("window.savedPrefs?.autoCheckUpdates===false && window.savedPrefs.model===''")
     assert app.js("el('model').value==='unsaved'")
+    # Opting in during a session takes effect at the next launch. A second
+    # panel handshake, tab change or preference save must not start a check.
+    app.js("(()=>{el('update-status').textContent='';window.extraStarts=0;"
+           "window.browser.onUpdateStartup(()=>window.extraStarts++);return true})()")
+    app.click("#auto-update")
+    app.check("!el('auto-update').disabled && el('auto-update').checked")
+    app.click("[data-tab=task]")
+    app.click("[data-tab=settings]")
+    app.js("(window.browser.ready().then(()=>window.readyAgain=true),true)")
+    app.check("window.readyAgain===true")
+    time.sleep(2.3)
+    assert app.js("window.extraStarts===0 && el('update-status').textContent===''")
+    assert app.js("window.extraChecks===0", "toolbar")
+    assert app.js("el('model').value==='unsaved'")
+    app.click("#auto-update")
+    app.check("!el('auto-update').disabled && !el('auto-update').checked")
     app.js("(el('model').value='',el('update-status').textContent='',true)")
     app.click("#check-update")
     app.check("el('update-status').textContent.includes('9.8.7')")
+    app.check("window.extraChecks===1", "toolbar")
     app.click("#advanced summary")
     app.check("el('advanced').open")
 

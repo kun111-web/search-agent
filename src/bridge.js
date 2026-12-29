@@ -85,6 +85,7 @@
   };
   window.browser = Object.freeze({
     canImportLegacy: role === "collector" && Boolean(webview),
+    onUpdateStartup: subscribe("updates:startup"),
     ...methods(role === "chrome" ? toolbar : collector), ready: () => invoke("browser:ready"),
     installUpdate: () => invoke("updates:install"), onUpdate: subscribe("updates:result"),
     onState: subscribe("browser:state"), onCollect: subscribe("page:collected"),
