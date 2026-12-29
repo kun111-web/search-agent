@@ -78,22 +78,21 @@ final class Core {
         }
     }
 
-    func stop(_ done: @escaping @MainActor @Sendable () -> Void) {
+    func stop(_ done: @escaping @MainActor @Sendable (Bool) -> Void) {
         // terminateLater runs an AppKit modal loop. A quit requested by a
         // main-queue callback (including restore) cannot re-enter that queue.
         // Reply from a run-loop source even when startup made no handle.
-        let finish: @Sendable () -> Void = {
+        let finish: @Sendable (Bool) -> Void = { saved in
             RunLoop.main.perform(inModes: [.default, .modalPanel]) {
-                MainActor.assumeIsolated { done() }
+                MainActor.assumeIsolated { done(saved) }
             }
             CFRunLoopWakeUp(CFRunLoopGetMain())
         }
-        guard let handle else { finish(); return }
+        guard let handle else { finish(false); return }
         self.handle = nil
         pending.removeAll()
         queue.async {
-            sa_stop(handle.ptr)
-            finish()
+            finish(sa_stop(handle.ptr))
         }
     }
 }

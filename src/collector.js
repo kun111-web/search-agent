@@ -873,6 +873,7 @@ async function renderCacheStats() {
 
 async function loadSettings() {
   const settings = await window.browser.getSettings();
+  setupUpdates(settings.autoCheckUpdates);
   showApiSettings(settings);
   showSites(settings);
   document.querySelector("#max-minutes").value = String(settings.maxMinutes);
@@ -1024,7 +1025,7 @@ document.querySelector("#test-settings").addEventListener("click", async () => {
     };
     settingsHint.textContent = [
       say("主模型", result.main),
-      result.fallback ? say("备用模型", result.fallback) : "备用模型：没填 Key，主模型断了不会自动顶上",
+      say("备用模型", result.fallback),
     ]
       .filter(Boolean)
       .join("；");

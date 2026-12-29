@@ -12,6 +12,38 @@ extension Desktop {
         if !prompt.isEmpty && !confirm(prompt) { done(cancelled); return }
         let arg = args.first as? String ?? ""
         switch cmd {
+        case "updates:install":
+            guard downloads.idle else { done(["error":"请等待文件下载完成后再更新。"]); return }
+            guard confirm("现在重启并安装已验证的新版？采集和筛选将停止，请先保存未提交的编辑。") else {
+                done(cancelled)
+                return
+            }
+            persist()
+            restoring = true
+            core.invoke(cmd) { [weak self] response in
+                guard let self else { return }
+                guard let data = response["result"] as? Object, let image = data["image"] as? String,
+                      let version = data["version"] as? String else {
+                    self.restoring = false
+                    done(["error":response["error"] as? String ?? "更新未能就绪。"])
+                    return
+                }
+                let app = Bundle.main.bundleURL
+                DispatchQueue.global(qos:.userInitiated).async {
+                    let update = try? AppUpdate.prepare(image:URL(fileURLWithPath:image), version:version, app:app)
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.restoring = false
+                        guard let update, !self.closing, self.downloads.idle else {
+                            done(["error":"更新未安装。请将应用移到可写的应用程序目录，等待下载完成后再试。"])
+                            return
+                        }
+                        self.pendingUpdate = update
+                        done(success)
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
         case "browser:ready":
             done(["result":state])
             handshake(panel.role)
@@ -47,6 +79,10 @@ extension Desktop {
                 return
             }
             guard panel === collector else { done(["error":"界面没有操作权限"]); return }
+            if cmd == "updates:check" && ProcessInfo.processInfo.environment["SEARCH_AGENT_NO_UPDATE_CHECK"] == "1" {
+                done(["error":"已停用更新检查"])
+                return
+            }
             var path: URL?
             if cmd == "settings:import" || cmd == "archive:export" {
                 path = chooseFile(importing: cmd == "settings:import", day:arg)
@@ -57,6 +93,9 @@ extension Desktop {
             core.invoke(cmd,args:args,path:path) { [weak self] response in
                 guard let self else { return }
                 let success = response["error"] == nil
+                if success && cmd == "updates:check", let info = response["result"] as? Object {
+                    self.toolbar.event("updates:result",info)
+                }
                 if success && cmd == "settings:save",
                    let settings = response["result"] as? Object {
                     self.defaults = settings["defaultSites"] as? [Object] ?? []

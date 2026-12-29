@@ -280,4 +280,6 @@ body {
 .file-notice button { background: transparent; border: 0; cursor: pointer; font-size: 18px; color: inherit; }
 
 .tabs { overflow-x: auto; scrollbar-width: none; }
+#new-release { flex: none; margin-left: 6px; height: 26px; background: #2351ae; color: white; }
+#new-release:hover { background: #173e92; }
 .caption-spacer { min-width: 8px; }

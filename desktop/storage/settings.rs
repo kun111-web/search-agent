@@ -167,6 +167,7 @@ fn default_sites(raw: &Value) -> Result<Vec<Value>> {
 
 fn normalize(raw: &Value, public: bool) -> Value {
     let mut settings = json!({});
+    settings["autoCheckUpdates"] = json!(raw["autoCheckUpdates"].as_bool().unwrap_or(true));
     settings["defaultSites"] = Value::Array(default_sites(raw).unwrap_or_default());
     for f in ["baseUrl", "model", "fallbackBaseUrl", "fallbackModel"] {
         settings[f] = json!(text(&raw[f]));
@@ -426,6 +427,7 @@ impl Store {
                 "maxMinutes",
                 "refreshSeconds",
                 "batchSize",
+                "autoCheckUpdates",
             ] {
                 if let Some(v) = partial.get(f) {
                     next[f] = v.clone();

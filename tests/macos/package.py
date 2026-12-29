@@ -81,7 +81,8 @@ def launch(app, temp):
     helper = temp / "check-window"
     run("xcrun", "swiftc", "tests/macos/Launch.swift", "-o", helper)
     for _ in range(2):
-        with subprocess.Popen([app / BINARY], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
+        with subprocess.Popen([app / BINARY], env=dict(os.environ, SEARCH_AGENT_NO_UPDATE_CHECK="1"),
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
             try:
                 subprocess.run([helper, str(process.pid)], check=True, timeout=70)
                 assert process.wait(timeout=30) == 0
@@ -126,6 +127,10 @@ def main():
             run("ditto", actual, copy)
         finally:
             run("hdiutil", "detach", "-quiet", mount)
+        update_test = temp / "update-test"
+        run("xcrun", "swiftc", "-parse-as-library", "macos/Update.swift", "tests/macos/UpdateTests.swift",
+            "-o", update_test)
+        run(update_test, copy, image, version)
         assert {str(p.relative_to(copy)): sha(p) for p in copy.rglob("*") if p.is_file()} == manifest
         run("codesign", "--verify", "--deep", "--strict", copy)
         if args.launch:

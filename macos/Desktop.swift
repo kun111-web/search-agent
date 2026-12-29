@@ -54,6 +54,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var closing = false
     var restoring = false
     var restored = false
+    var pendingUpdate: AppUpdate?
     private var started = false
     private var presented = false
     private var failures = [String:Int]()
@@ -344,12 +345,38 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
         toolbar?.dispose()
         collector?.dispose()
         window.orderOut(nil)
-        core.stop { [weak self] in
+        core.stop { [weak self] saved in
             guard let self else { return }
             #if MACOS_QA
             self.scenario.ended()
             #else
-            if self.restored {
+            if let update = self.pendingUpdate {
+                if saved && update.swap() {
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.createsNewApplicationInstance = true
+                    NSWorkspace.shared.openApplication(at:update.app,configuration:config) { app, error in
+                        let launched = app != nil && error == nil
+                        RunLoop.main.perform(inModes:[.default,.modalPanel]) {
+                            MainActor.assumeIsolated {
+                                if launched {
+                                    update.launched()
+                                } else {
+                                    let message = update.swap() ? "新版无法启动，已恢复旧程序。请重新打开应用。" : "新版无法启动，请从备份恢复。"
+                                    let alert = NSAlert()
+                                    alert.messageText = message
+                                    alert.runModal()
+                                }
+                                sender.reply(toApplicationShouldTerminate:true)
+                            }
+                        }
+                        CFRunLoopWakeUp(CFRunLoopGetMain())
+                    }
+                    return
+                }
+                let alert = NSAlert()
+                alert.messageText = "更新未安装，旧程序已保留。请检查可用空间及应用目录权限。"
+                alert.runModal()
+            } else if self.restored {
                 let config = NSWorkspace.OpenConfiguration()
                 config.createsNewApplicationInstance = true
                 NSWorkspace.shared.openApplication(at:Bundle.main.bundleURL,configuration:config) { _, _ in }

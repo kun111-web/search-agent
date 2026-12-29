@@ -16,7 +16,7 @@
     if (pending.size >= 256) return reject(new Error("请求过多，请稍后重试"));
     const id = ++serial;
     // Native file selection and confirmation can remain open at the user's discretion.
-    const timeout = channel === "settings:import" ? null : setTimeout(() => {
+    const timeout = ["settings:import", "updates:install"].includes(channel) ? null : setTimeout(() => {
       pending.delete(id);
       reject(new Error("操作超时，请检查运行状态后重试"));
     }, 180000);
@@ -72,7 +72,7 @@
   };
   const collector = {
     closeCollector: "collector:close", getDefaultSites: "sites:default", getSettings: "settings:get",
-    importApi: "settings:import",
+    importApi: "settings:import", checkUpdate: "updates:check",
     saveSettings: "settings:save", testSettings: "settings:test", getCacheStats: "cache:stats",
     clearCache: "cache:clear", getArchiveDays: "archive:days", getArchiveDay: "archive:day",
     removeArchiveDay: "archive:remove-day", removeArchiveItem: "archive:remove-item",
@@ -86,6 +86,7 @@
   window.browser = Object.freeze({
     canImportLegacy: role === "collector" && Boolean(webview),
     ...methods(role === "chrome" ? toolbar : collector), ready: () => invoke("browser:ready"),
+    installUpdate: () => invoke("updates:install"), onUpdate: subscribe("updates:result"),
     onState: subscribe("browser:state"), onCollect: subscribe("page:collected"),
     onFileEvent: subscribe("files:event"), onAgent: subscribe("agent:event"),
     onMigration: subscribe("data:migration")

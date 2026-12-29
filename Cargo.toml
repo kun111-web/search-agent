@@ -1,6 +1,6 @@
 [package]
 name = "search-agent"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"
@@ -36,6 +36,7 @@ dirs = "7"
 indexmap = "2"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "stream", "gzip", "system-proxy"] }
+ring = "0.17.14"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

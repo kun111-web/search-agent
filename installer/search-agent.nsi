@@ -24,6 +24,7 @@ VIAddVersionKey "LegalCopyright" "Search Agent"
 ShowInstDetails show
 ShowUninstDetails show
 Var Mode
+Var Updating
 Var Reply
 Var Existing
 Var Explanation
@@ -37,7 +38,7 @@ Var Explanation
 !ifndef ISOLATED
   !define MUI_FINISHPAGE_RUN "$INSTDIR\Search Agent.exe"
 !endif
-!define MUI_FINISHPAGE_TEXT "已完成程序安装和启动检查。桌面快捷方式名为 Search Agent Rust。$\r$\n$\r$\n需要使用已有 API 时，请打开「采集助手 → 设置」并选择导入配置。旧版仍可使用，网站需重新登录。"
+!define MUI_FINISHPAGE_TEXT "已完成程序安装和启动检查。桌面快捷方式名为 Search Agent Rust。$\r$\n$\r$\n升级会保留当前账户的设置与数据。首次配置请打开「采集助手 → 设置」。如需导入，请展开「高级设置」。部分网站可能需要重新登录。"
 !insertmacro MUI_PAGE_FINISH
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "将移除 ${DISPLAY_NAME} 的程序文件和快捷方式，保留历史归档、个人设置和备份。确认前请先保存工作。"
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -46,7 +47,11 @@ Var Explanation
 
 !macro Fail message
     DetailPrint "${message}"
-    MessageBox MB_OK|MB_ICONSTOP "${message}" /SD IDOK
+    ${If} $Updating == "yes"
+        MessageBox MB_OK|MB_ICONSTOP "${message}"
+    ${Else}
+        MessageBox MB_OK|MB_ICONSTOP "${message}" /SD IDOK
+    ${EndIf}
     SetErrorLevel 1
     Quit
 !macroend
@@ -99,15 +104,26 @@ Function .onInit
     ${If} $Mode == "verify"
         Return
     ${EndIf}
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/UPDATE" $1
+    ${IfNot} ${Errors}
+        StrCpy $Updating "yes"
+        SetSilent silent
+    ${EndIf}
     !insertmacro Helper "probe"
     ReadINIStr $Mode "$PLUGINSDIR\result.ini" "Setup" "Mode"
+    ${If} $Updating == "yes"
+    ${AndIf} $Mode != "upgrade"
+        !insertmacro Fail "自动更新仅适用于已安装的较早版本。请核对安装目录后重试。"
+    ${EndIf}
     ReadINIStr $Existing "$PLUGINSDIR\result.ini" "Setup" "Directory"
     ReadINIStr $1 "$PLUGINSDIR\result.ini" "Setup" "Previous"
     ${If} $Mode == "fresh"
         ${If} $INSTDIR == ""
             StrCpy $INSTDIR "$Existing"
         ${EndIf}
-        StrCpy $Explanation "将为当前用户安装 Search Agent Rust 完整测试候选版。$\r$\n$\r$\n程序使用独立目录、数据库和快捷方式，保留原有 Search Agent。首次使用可在设置中导入主备 API 配置。$\r$\n$\r$\n如需补齐或修复 WebView2，安装程序会联网获取微软运行时。"
+        StrCpy $Explanation "将为当前用户安装 Search Agent Rust ${VERSION}。$\r$\n$\r$\n程序使用独立目录、数据库和快捷方式，保留原有 Search Agent。可在设置中选择接口方式，填写地址、API Key 和模型。$\r$\n$\r$\n如需补齐或修复 WebView2，安装程序会联网获取微软运行时。"
     ${ElseIf} $Mode == "upgrade"
         StrCpy $INSTDIR "$Existing"
         StrCpy $Explanation "检测到旧版本 ${DISPLAY_NAME} $1。将原地升级到 ${VERSION}。$\r$\n$\r$\n$Existing$\r$\n$\r$\n安装前会正常关闭旧程序并校验数据备份。请先保存工作，再继续。"
@@ -155,6 +171,11 @@ Section "Search Agent"
     ${If} $0 == 1
         MessageBox MB_ICONEXCLAMATION|MB_OK "部分历史记录或配置未能完整读取。原件和备份已保留，请查看迁移报告。" /SD IDOK
     ${EndIf}
+    !ifndef ISOLATED
+        ${If} $Updating == "yes"
+            Exec '"$INSTDIR\Search Agent.exe"'
+        ${EndIf}
+    !endif
     SetErrorLevel 0
 SectionEnd
 

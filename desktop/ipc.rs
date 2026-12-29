@@ -26,6 +26,7 @@ pub fn start_worker(
     store: Store,
     engine: Engine,
     proxy: Proxy,
+    updates: search_agent::updates::Updater,
 ) -> (mpsc::Sender<Op>, thread::JoinHandle<()>) {
     let (tx, rx) = mpsc::channel();
     let rt = Handle::current();
@@ -65,6 +66,28 @@ pub fn start_worker(
                                     a.result(Some(call), Err("后台服务已结束".into()));
                                 }
                             }
+                        });
+                        continue;
+                    }
+                    if cmd == "updates:check" {
+                        let p = proxy.clone();
+                        let updates = updates.clone();
+                        rt.spawn(async move {
+                            let kind = if cfg!(feature = "desktop-qa") {
+                                Ok(search_agent::updates::Kind::Portable)
+                            } else {
+                                crate::update_windows::kind()
+                            };
+                            let response = match kind {
+                                Ok(kind) => updates.check(kind).await,
+                                Err(_) => Err("无法识别安装方式，请核对安装目录。".into()),
+                            };
+                            p.post(move |a| {
+                                if let Ok(info) = &response {
+                                    ui::event(&a.toolbar, "updates:result", info);
+                                }
+                                a.result(Some(call), response);
+                            });
                         });
                         continue;
                     }
@@ -165,6 +188,23 @@ impl App {
     fn invoke(&mut self, call: Call, cmd: &str, args: Vec<Value>) -> Result<Option<Value>> {
         ensure!(ui::allowed(call.role, cmd), "没有操作权限");
         ensure!(!self.restoring && !self.closing, "正在恢复数据或退出程序");
+        if matches!(cmd, "updates:install" | "updates:check") {
+            ensure!(args.is_empty(), "更新命令不接受参数");
+            if cmd == "updates:install" {
+                ensure!(self.files.idle(), "请等待文件下载完成后再更新。");
+                if !self.confirm_action(search_agent::updates::CONFIRM) {
+                    return Ok(Some(json!({"cancelled":true})));
+                }
+                ensure!(!self.isolated, "隔离模式不能安装更新");
+                self.pending_update = Some(self.updates.take().map_err(anyhow::Error::msg)?);
+                self.quit();
+                return Ok(None);
+            }
+            ensure!(
+                !self.isolated || cfg!(feature = "desktop-qa"),
+                "已停用更新检查"
+            );
+        }
         let arg = args.first().and_then(Value::as_str).unwrap_or_default();
         let mut path = None;
         let mut args = Value::Array(args.clone());

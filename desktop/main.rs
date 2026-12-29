@@ -8,6 +8,7 @@ mod probe;
 #[cfg(feature = "desktop-qa")]
 mod qa;
 mod ui;
+mod update_windows;
 
 use anyhow::{Context, Result};
 use std::{path::PathBuf, process::ExitCode};

@@ -81,6 +81,8 @@ pub struct App {
     pub downloads: PathBuf,
     #[cfg(feature = "desktop-qa")]
     pub proxy: Proxy,
+    pub pending_update: Option<search_agent::updates::Package>,
+    pub updates: search_agent::updates::Updater,
     pub jobs: mpsc::Sender<Op>,
     pub migration: Value,
     pub announce: bool,
@@ -432,7 +434,8 @@ pub fn run(profile: Profile, recovered: bool) -> Result<Option<bool>> {
         move |e| updates.post(move |a| a.agent_event(e)),
         move |cmd| requests.post(move |a| a.page_command(cmd)),
     );
-    let (jobs, worker) = ipc::start_worker(store.clone(), engine, proxy.clone());
+    let updates = search_agent::updates::Updater::default();
+    let (jobs, worker) = ipc::start_worker(store.clone(), engine, proxy.clone(), updates.clone());
     let mut app = App {
         browser: BrowserState::default(),
         toolbar,
@@ -445,6 +448,8 @@ pub fn run(profile: Profile, recovered: bool) -> Result<Option<bool>> {
         #[cfg(feature = "desktop-qa")]
         proxy,
         jobs,
+        updates,
+        pending_update: None,
         migration: startup.migration,
         announce: startup.announce,
         restoring: false,
@@ -473,6 +478,8 @@ pub fn run(profile: Profile, recovered: bool) -> Result<Option<bool>> {
     }
     app.layout();
     let outcome = app.pump(rx);
+    let pending = app.pending_update.take();
+    let store = app.store.clone();
     TARGET.set(HWND::default());
     drop(app);
     EVENTS.with_borrow_mut(VecDeque::clear);
@@ -480,5 +487,11 @@ pub fn run(profile: Profile, recovered: bool) -> Result<Option<bool>> {
         .join()
         .map_err(|_| anyhow::anyhow!("本地写入服务异常退出"))?;
     webview::wait_browser_exit(pid);
+    if let Some(package) = pending {
+        outcome?;
+        ensure!(!isolated, "隔离模式不能更新程序");
+        crate::update_windows::install(package, &store, Some(_guard)).context("更新未完成")?;
+        return Ok(None);
+    }
     outcome
 }
