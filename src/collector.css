@@ -183,19 +183,6 @@ label select {
   margin-top: 6px;
 }
 
-/* 备用模型那几项圈起来，免得和主模型的看串 */
-.sub {
-  margin: 0 0 10px;
-  padding: 12px 12px 2px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-
-.sub legend {
-  padding: 0 6px;
-  color: var(--muted);
-}
-
 .hint,
 .summary,
 .url,
@@ -458,12 +445,27 @@ body { color-scheme: dark; scrollbar-gutter: stable; }
 .row { flex-wrap: wrap; }
 #panel-settings label.option { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 0 0 10px; }
 .option input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
-.settings-head { color: var(--text); margin: 4px 0 9px; font-size: 14px; }
+#panel-settings label { color: #bec3ce; }
+#panel-settings label select { appearance: auto; }
+#panel-settings :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#panel-settings :is(input:not([type="checkbox"]), select) { padding: 8px 10px; }
+#panel-settings .data-section { margin: 12px 0; border-color: var(--line); }
+#panel-settings .hint { font-size: 12px; margin: 7px 0; overflow-wrap: anywhere; }
+#advanced h2 { color: var(--text); margin-top: 14px; font-size: 13px; }
+#advanced .site { margin-bottom: 10px; }
+#fallback-state { font-weight: normal; margin-left: 6px; color: #a1a9b9; font-size: 12px; }
+.settings-actions > button { flex: 1; padding: 9px; }
+#save-settings { color: #091526; background: #78b8ff; font-weight: 600; }
+#settings-hint { color: #b6d8ff; }
+#settings-hint:empty { display: none; }
+#settings-hint[data-error="true"] { color: #ffab9e; }
 .site { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; }
 .site input { min-width: 0; }
 #data-info { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 12px; }
 #data-info dt { color: #aaaeba; }
 #data-info dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+.update-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 16px 0 9px; }
+#update-status[data-available="true"] { color: #b6d8ff; }
 #version { color: var(--muted); font-weight: normal; margin-left: 5px; font-size: 12px; }
 #key-warning, #migration { background: #262132; border: 1px solid #534667; color: #f3dfff; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
 #key-warning, #migration-summary, #data-hint { white-space: pre-wrap; overflow-wrap: anywhere; }

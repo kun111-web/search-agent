@@ -88,6 +88,7 @@ pub fn allowed(role: Role, channel: &str) -> bool {
             channel,
             "browser:ready"
                 | "files:menu"
+                | "updates:install"
                 | "tabs:create"
                 | "tabs:close"
                 | "tabs:activate"
@@ -111,6 +112,8 @@ pub fn allowed(role: Role, channel: &str) -> bool {
                 | "settings:import"
                 | "settings:save"
                 | "settings:test"
+                | "updates:check"
+                | "updates:install"
                 | "cache:stats"
                 | "cache:clear"
                 | "archive:days"
@@ -163,6 +166,14 @@ mod tests {
             "orb:copy-text",
         ] {
             assert!(!allowed(Role::Page, channel));
+        }
+        for command in ["updates:check", "updates:install"] {
+            assert!(allowed(Role::Collector, command));
+            assert!(!allowed(Role::Page, command) && !allowed(Role::Orb, command));
+            assert_eq!(
+                allowed(Role::Toolbar, command),
+                command == "updates:install"
+            );
         }
         assert!(!allowed(Role::Toolbar, "data:restore"));
         assert!(!allowed(Role::Toolbar, "settings:import"));

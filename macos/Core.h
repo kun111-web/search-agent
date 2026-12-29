@@ -9,5 +9,5 @@ char *sa_query(const char *command, const char *value, const char *other);
 void sa_free(char *value);
 void *sa_start(const char *support, SAReceiver receiver);
 bool sa_post(void *handle, const char *json);
-void sa_stop(void *handle);
+bool sa_stop(void *handle);
 #endif

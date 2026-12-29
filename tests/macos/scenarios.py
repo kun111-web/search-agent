@@ -13,7 +13,7 @@ import uuid
 from driver_native import APP, App, ROOT, wait
 
 sys.path.insert(0, str(ROOT / "tests/desktop"))
-from fixture import FEED, Site, check_composition
+from fixture import FEED, Site, check_composition, check_settings_panel
 
 
 def records(folder):
@@ -32,6 +32,7 @@ def check_empty(app):
 def configure(app, site):
     app.click("[data-tab=settings]")
     app.check("el('batch-size').value==='8'")
+    check_settings_panel(app)
     data = dict(baseUrl=site.url + "/v1", model="first", apiFormat="chat",
                 fallbackBaseUrl=site.url + "/v1/responses", fallbackModel="second", fallbackApiFormat="responses",
                 apiKey="qa-" + uuid.uuid4().hex, fallbackApiKey="qa-" + uuid.uuid4().hex)
@@ -49,6 +50,8 @@ def configure(app, site):
     app.check("el('import-hint').textContent.includes('已导入并保存')")
     legacy.unlink()
     assert app.state()["prompts"] == 2 and not site.requests
+    assert app.api("installUpdate")["cancelled"]
+    assert app.state()["prompts"] == 3 and not site.requests
     visible = app.api("getSettings")
     assert visible["hasKey"] and visible["hasFallbackKey"] and not visible["apiKey"] and not visible["fallbackApiKey"]
     encrypted = json.loads((app.profile / "agent-settings.json").read_bytes())
@@ -81,6 +84,7 @@ def browser(temp, site):
         # A valid local origin still needs the right role, main frame and arguments.
         # The toolbar is never authorized to change settings or delete archives.
         for channel, args in [("settings:save", [{"model":"blocked"}]), ("archive:clear", []),
+                              ("updates:check", []), ("updates:install", ["https://example.invalid"]),
                               ("tabs:create", [1,2]), ("engine:reset", [])]:
             request = json.dumps(dict(id=900001, channel=channel, args=args))
             app.js("window.webkit.messageHandlers.workbench.postMessage(" + json.dumps(request) + ")", "toolbar")
@@ -281,6 +285,7 @@ def flow(temp, site):
         assert app.state()["prefs"]["fontScale"] == 1.15 and app.state()["collectorOpen"]
         assert app.api("getCacheStats")["size"] >= 22
         assert app.api("getSettings")["hasKey"] and app.api("getSettings")["hasFallbackKey"]
+        assert app.api("getSettings")["autoCheckUpdates"] is False
         assert len(site.requests) == requests
     print("PASS restart, cache and keychain persisted, no automatic requests")
 

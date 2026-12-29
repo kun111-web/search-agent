@@ -16,5 +16,6 @@ pub mod navigation;
 pub mod panels;
 pub mod scripts;
 pub mod storage;
+pub mod updates;
 #[cfg(windows)]
 pub mod webview;

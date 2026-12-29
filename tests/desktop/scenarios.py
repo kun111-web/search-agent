@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from driver import APP, Driver, NO_WINDOW, OUT, case, dump, save, sha256, wait
-from fixture import Site, check_composition
+from fixture import Site, check_composition, check_settings_panel
 from resilience import navigation, redirect, long_article, recovery, native
 from files_flow import files
 
@@ -26,6 +26,9 @@ def read(file):
 def settings(app, site):
     app.click('[data-tab=settings]')
     app.check("el('batch-size').value==='8'")
+    check_settings_panel(app)
+    app.click("#install-update")
+    app.check("!el('install-update').hidden && !el('check-update').disabled")
     for field in ("base-url","model","api-key","fallback-base-url","fallback-model","fallback-api-key"):
         assert app.js(f"el('{field}').value") == ""
     assert not site.requests
@@ -104,7 +107,7 @@ def browser(site, path):
           window.replies=[];
           try{
             chrome.webview.addEventListener('message',e=>replies.push(e.data));
-            for(const channel of ['settings:get','archive:clear','data:backup','tabs:create','orb:minimize']){
+            for(const channel of ['settings:get','updates:check','updates:install','archive:clear','data:backup','tabs:create','orb:minimize']){
               chrome.webview.postMessage({id:123,channel,args:[]});
             }
           }catch{}
@@ -327,6 +330,9 @@ def flow(site, path):
         assert len(records(app.user/"archive"))==19
         app.click('[data-tab=settings]')
         app.check("el('cache-hint').textContent.includes('19 条判定')")
+        assert app.js("!el('advanced').open && !el('auto-update').checked")
+        assert app.js("el('fallback-state').textContent.includes('second')")
+        assert app.js("el('fallback-api-format').value==='responses'")
         assert not app.js("el('api-key').value")
         verify_clean(app)
         report["checks"].extend(["disk cache & DPAPI state after restart","deferred previews on hidden sidebar",

@@ -110,6 +110,13 @@ document.querySelector("#reload").addEventListener("click", () => window.browser
 document.querySelector("#home").addEventListener("click", () => window.browser.goHome());
 document.querySelector("#collect").addEventListener("click", () => window.browser.collect());
 document.querySelector("#files").addEventListener("click", () => window.browser.showFilesMenu());
+const releaseButton = document.querySelector("#new-release");
+window.browser.onUpdate(({ available, latest }) => {
+  releaseButton.hidden = !available;
+  releaseButton.title = `发现 v${latest}，已验证，重启后安装`;
+});
+releaseButton.onclick = () => window.browser.installUpdate();
+
 const fileNotice = document.querySelector("#file-notice");
 let noticeTimer;
 window.browser.onFileEvent((event) => {

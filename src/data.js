@@ -64,6 +64,55 @@ async function refreshData() {
   el("restore").disabled = dataBusy || !select.value;
 }
 
+function setupUpdates(enabled) {
+  const auto = el("auto-update");
+  const check = el("check-update");
+  const status = el("update-status");
+  const install = el("install-update");
+  auto.checked = enabled;
+  auto.disabled = false;
+  let timer;
+  const schedule = (delay) => {
+    clearTimeout(timer);
+    if (auto.checked) timer = setTimeout(run, delay);
+  };
+  async function run() {
+    if (check.disabled) return;
+    check.disabled = true;
+    status.textContent = "正在检查更新，发现新版后将自动下载并校验…";
+    try {
+      const { available, latest } = await window.browser.checkUpdate();
+      status.dataset.available = String(available);
+      status.textContent = available ? `发现新版 v${latest}，已下载并通过验证。` : "已是最新版本。";
+      install.hidden = !available;
+    } catch (error) {
+      status.dataset.available = "false";
+      status.textContent = error.message || "检查更新失败，请稍后重试。";
+      install.hidden = true;
+    } finally {
+      check.disabled = false;
+      schedule(24 * 60 * 60 * 1000);
+    }
+  }
+  install.onclick = () => window.browser.installUpdate();
+  check.onclick = run;
+  auto.onchange = async () => {
+    auto.disabled = true;
+    clearTimeout(timer);
+    try {
+      // A preference change must not submit unsaved credentials or site edits.
+      await window.browser.saveSettings({ autoCheckUpdates: auto.checked });
+    } catch (error) {
+      auto.checked = !auto.checked;
+      status.textContent = error.message || "无法保存更新偏好。";
+    } finally {
+      auto.disabled = false;
+      schedule(2000);
+    }
+  };
+  schedule(2000);
+}
+
 async function backupAction(restore) {
   if (dataBusy) return;
   dataBusy = true;
@@ -151,6 +200,8 @@ window.browser.onCollect((page) => {
 });
 
 function keyState(settings) {
+  const fallback = settings.hasFallbackKey && settings.fallbackBaseUrl && settings.fallbackModel;
+  el("fallback-state").textContent = fallback ? "备用模型已启用 · " + settings.fallbackModel : "备用模型、采集与导入";
   el("key-warning").textContent = settings.keyWarning || "";
   el("key-warning").hidden = !settings.keyWarning;
   for (const [name, tick, row, saved] of [
@@ -161,7 +212,7 @@ function keyState(settings) {
     const checkbox = el(tick);
     field.value = "";
     field.disabled = false;
-    field.placeholder = saved ? "已保存 · 留空保留" : "未配置";
+    field.placeholder = saved ? "已保存 · 留空保留" : "粘贴 API Key";
     checkbox.checked = false;
     checkbox.onchange = () => { field.disabled = checkbox.checked; if (checkbox.checked) field.value = ""; };
     el(row).hidden = !saved && !settings.keyWarning;
@@ -175,7 +226,15 @@ function showSites(settings) {
   }
 }
 async function saveForm() {
-  const settings = await window.browser.saveSettings(readSettingsForm());
+  settingsHint.dataset.error = "false";
+  let settings;
+  try {
+    settings = await window.browser.saveSettings(readSettingsForm());
+  } catch (error) {
+    settingsHint.dataset.error = "true";
+    settingsHint.textContent = error.message || "保存失败，请检查设置。";
+    return false;
+  }
   if (settings.cancelled) { settingsHint.textContent = "已取消保存。"; return false; }
   keyState(settings);
   showSites(settings);

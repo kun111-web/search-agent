@@ -91,8 +91,75 @@
     </section>
 
     <section id="panel-settings" class="panel" hidden>
+      <p id="key-warning" role="status" hidden></p>
+      <label>接口方式
+        <select id="api-format">
+          <option value="chat">Chat Completions · /chat/completions</option>
+          <option value="responses">Responses · /responses</option>
+        </select>
+      </label>
+      <label>接口地址
+        <input id="base-url" type="url" spellcheck="false" placeholder="基础地址或完整接口地址" />
+      </label>
+      <label>API Key
+        <input id="api-key" type="password" spellcheck="false" autocomplete="new-password" />
+      </label>
+      <label>模型
+        <input id="model" type="text" spellcheck="false" placeholder="填写服务商提供的模型名称" />
+      </label>
+      <details id="advanced" class="data-section">
+        <summary>高级设置 <span id="fallback-state">备用模型、采集与导入</span></summary>
+        <h2>备用模型</h2>
+        <p class="hint">填齐地址、密钥和模型后，主模型连接失败时会自动切换。</p>
+        <label>接口方式
+          <select id="fallback-api-format">
+            <option value="chat">Chat Completions · /chat/completions</option>
+            <option value="responses">Responses · /responses</option>
+          </select>
+        </label>
+        <label>接口地址
+          <input id="fallback-base-url" type="url" spellcheck="false" placeholder="基础地址或完整接口地址" />
+        </label>
+        <label>API Key
+          <input id="fallback-api-key" type="password" spellcheck="false" autocomplete="new-password" />
+        </label>
+        <label>模型
+          <input id="fallback-model" type="text" spellcheck="false" placeholder="填写服务商提供的模型名称" />
+        </label>
+        <label class="option" id="clear-fallback-row" hidden><input id="clear-fallback" type="checkbox" />保存时清除备用模型密钥</label>
+        <h2>密钥与导入</h2>
+        <label class="option" id="clear-key-row" hidden><input id="clear-key" type="checkbox" />保存时清除主模型密钥</label>
+        <p class="hint">密钥按 Windows 当前用户加密保存。更换地址时需重新输入密钥。</p>
+        <div class="row">
+          <button type="button" class="ghost small" id="import-api">导入 API 配置</button>
+          <button type="button" class="ghost small" id="import-legacy-api" hidden>从本机旧版导入</button>
+        </div>
+        <p class="hint" id="import-hint" role="status">可选 agent-settings.json 或 import-config.ps1。只读取主备 API 配置，不执行脚本。</p>
+        <h2>默认站点</h2>
+        <p class="hint">没有可恢复的标签时打开这些网址。启动后会优先勾选匹配站点的页面。可全部留空。</p>
+        <div class="site"><input id="site-1" aria-label="第一个站点" type="url" placeholder="https://…" spellcheck="false" /><input id="label-1" aria-label="第一个站点名称" placeholder="简称（可选）" maxlength="32" /></div>
+        <div class="site"><input id="site-2" aria-label="第二个站点" type="url" placeholder="https://…" spellcheck="false" /><input id="label-2" aria-label="第二个站点名称" placeholder="简称（可选）" maxlength="32" /></div>
+        <h2>采集与筛选</h2>
+        <label>最长采集时长（分钟，0 表示一直采集到手动停止）
+          <input id="max-minutes" type="number" min="0" max="1440" />
+        </label>
+        <label>无更新多久后自动刷新页面（秒，0 表示不刷新）
+          <input id="refresh-seconds" type="number" min="0" max="3600" />
+        </label>
+        <label>每批送筛条数（1–32，批越大请求越少，单批耗时越长）
+          <input id="batch-size" type="number" min="1" max="32" />
+        </label>
+        <button id="clear-cache" type="button" class="ghost small">清空筛选缓存</button>
+        <p class="hint" id="cache-hint">更换同名模型的服务商后，建议清空筛选缓存。</p>
+      </details>
+      <div class="row settings-actions">
+        <button id="save-settings" type="button">保存</button>
+        <button id="test-settings" type="button" class="ghost">测试连接</button>
+      </div>
+      <p class="hint" id="settings-hint" role="status"></p>
+      <p class="hint">测试连接会保存设置并调用已配置的模型，可能产生费用。</p>
       <details class="data-section" id="data-section">
-        <summary>数据与备份 <span id="version"></span></summary>
+        <summary>数据与备份</summary>
         <dl id="data-info"></dl>
         <div class="row">
           <button id="open-data" class="ghost small" type="button">打开数据目录</button>
@@ -110,70 +177,13 @@
         </div>
         <p class="hint" id="data-hint" role="status"></p>
       </details>
-      <div class="row">
-        <button type="button" class="ghost small" id="import-api">导入 API 配置</button>
-        <button type="button" class="ghost small" id="import-legacy-api" hidden>从本机旧版导入</button>
+      <div class="update-line">
+        <strong>Search Agent <span id="version"></span></strong>
+        <button type="button" class="ghost small" id="check-update">检查更新</button>
       </div>
-      <p class="hint" id="import-hint" role="status">可选 agent-settings.json 或 import-config.ps1。只读取主备 API 配置，不执行脚本。</p>
-      <p id="key-warning" role="status" hidden></p>
-      <h2 class="settings-head">主模型</h2>
-      <label>API Base URL
-        <input id="base-url" type="text" spellcheck="false" />
-      </label>
-      <label>模型
-        <input id="model" type="text" spellcheck="false" />
-      </label>
-      <label>API Key
-        <input id="api-key" type="password" spellcheck="false" autocomplete="new-password" />
-      </label>
-      <label class="option" id="clear-key-row" hidden><input id="clear-key" type="checkbox" />保存时清除主模型密钥</label>
-      <label>接口格式
-        <select id="api-format">
-          <option value="chat">chat —— /chat/completions</option>
-          <option value="responses">responses —— /responses</option>
-        </select>
-      </label>
-      <fieldset class="sub">
-        <legend>备用模型（主模型连不上时顶上来，地址、模型、Key 填齐才启用）</legend>
-        <label>API Base URL
-          <input id="fallback-base-url" type="text" spellcheck="false" />
-        </label>
-        <label>模型
-          <input id="fallback-model" type="text" spellcheck="false" />
-        </label>
-        <label>API Key
-          <input id="fallback-api-key" type="password" spellcheck="false" autocomplete="new-password" />
-        </label>
-        <label class="option" id="clear-fallback-row" hidden><input id="clear-fallback" type="checkbox" />保存时清除备用模型密钥</label>
-        <label>接口格式
-          <select id="fallback-api-format">
-            <option value="chat">chat —— /chat/completions</option>
-            <option value="responses">responses —— /responses</option>
-          </select>
-        </label>
-      </fieldset>
-      <fieldset class="sub">
-        <legend>默认站点</legend>
-        <p class="hint">没有可恢复的标签时打开这些网址。启动后会优先勾选匹配站点的页面。可全部留空。</p>
-        <div class="site"><input id="site-1" aria-label="第一个站点" type="url" placeholder="https://…" spellcheck="false" /><input id="label-1" aria-label="第一个站点名称" placeholder="简称（可选）" maxlength="32" /></div>
-        <div class="site"><input id="site-2" aria-label="第二个站点" type="url" placeholder="https://…" spellcheck="false" /><input id="label-2" aria-label="第二个站点名称" placeholder="简称（可选）" maxlength="32" /></div>
-      </fieldset>
-      <label>最长采集时长（分钟，0 表示一直采集到手动停止）
-        <input id="max-minutes" type="number" min="0" max="1440" />
-      </label>
-      <label>无更新多久后自动刷新页面（秒，0 表示不刷新）
-        <input id="refresh-seconds" type="number" min="0" max="3600" />
-      </label>
-      <label>每批送筛条数（1–32，批越大请求越少，单批耗时越长）
-        <input id="batch-size" type="number" min="1" max="32" />
-      </label>
-      <div class="row">
-        <button id="save-settings" type="button">保存</button>
-        <button id="test-settings" type="button" class="ghost">测试连接</button>
-        <button id="clear-cache" type="button" class="ghost">清空筛选缓存</button>
-      </div>
-      <p class="hint" id="settings-hint">密钥按 Windows 当前用户加密保存，留空保留原值。测试连接将保存设置并调用已配置的模型，可能产生费用。</p>
-      <p class="hint" id="cache-hint">判定结果按「要求 + 模型 + 条目」缓存到本地，重筛和重启都不会再花 token。更换同名模型的服务商后，建议清空筛选缓存。</p>
+      <label class="option"><input id="auto-update" type="checkbox" disabled />启动时及每 24 小时自动检查并下载更新</label>
+      <p class="hint" id="update-status" role="status"></p>
+      <button id="install-update" class="small" type="button" hidden>重启更新</button>
     </section>
 
     <script src="./collector.js"></script>

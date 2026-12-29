@@ -29,7 +29,7 @@ type Import = Box<dyn FnOnce(&Store) -> Answer>;
 
 struct Native {
     jobs: mpsc::Sender<Job>,
-    worker: thread::JoinHandle<()>,
+    worker: thread::JoinHandle<bool>,
     replies: Replies,
 }
 
@@ -270,6 +270,8 @@ fn run(
     let mut last_error = None;
     let mut import: Option<(u64, Import)> = None;
     let mut restored = false;
+    let updates = crate::updates::Updater::default();
+    let mut _update_image = None;
     for job in jobs {
         if restored {
             continue;
@@ -330,6 +332,46 @@ fn run(
                     }
                     continue;
                 }
+                if cmd == "updates:check" {
+                    let client = updates.clone();
+                    runtime.spawn(async move {
+                        answer(
+                            receive,
+                            token,
+                            client.check(crate::updates::Kind::Mac).await,
+                        );
+                    });
+                    continue;
+                }
+                if cmd == "updates:install" {
+                    let mut stage = || -> Answer {
+                        if let Some(e) = last_error.as_ref() {
+                            return Err(e.clone());
+                        }
+                        let package = updates.take()?;
+                        let backup = commands::work(
+                            &store,
+                            &engine,
+                            runtime.handle(),
+                            "data:backup",
+                            json!([]),
+                            None,
+                        )?;
+                        store.verify(backup["id"].as_str().ok_or("备份编号无效")?)?;
+                        let dir = tempfile::tempdir().map_err(|_| "无法创建更新目录")?;
+                        let path = dir.path().join("Search Agent.dmg");
+                        std::fs::write(&path, package.bytes()).map_err(|_| "无法写入更新")?;
+                        if !package.matches(&std::fs::read(&path).map_err(|_| "无法读取更新")?)
+                        {
+                            return Err("更新镜像校验失败".into());
+                        }
+                        _update_image = Some(dir);
+                        // Consumed by the native host only, never forwarded to WebKit.
+                        Ok(json!({"image":path,"version":package.version()}))
+                    };
+                    answer(receive, token, stage());
+                    continue;
+                }
                 if cmd == "settings:test" {
                     let e = engine.clone();
                     runtime.spawn(async move {
@@ -375,7 +417,9 @@ unsafe extern "C" fn sa_start(support: *const c_char, receive: Receiver) -> *mut
         .spawn(move || {
             if let Err(message) = run(support, receive, rx, pending) {
                 send(receive, json!({"type":"failure","message":message}));
+                return false;
             }
+            true
         })
     else {
         return ptr::null_mut();
@@ -421,13 +465,13 @@ unsafe extern "C" fn sa_post(native: *const Native, raw: *const c_char) -> bool 
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn sa_stop(native: *mut Native) {
+unsafe extern "C" fn sa_stop(native: *mut Native) -> bool {
     if native.is_null() {
-        return;
+        return false;
     }
     let Native { jobs, worker, .. } = *unsafe { Box::from_raw(native) };
     drop(jobs);
-    let _ = worker.join();
+    worker.join().unwrap_or(false)
 }
 
 #[cfg(test)]
